@@ -605,6 +605,37 @@ test("diff: a clear p just under 0.05 never prints as p=0.050 (review repro: 396
   assert.doesNotMatch(t, /p=0\.050/);
 });
 
+test("diff: cost per success splits into spend per run ÷ success rate; a call neither part makes alone is named", () => {
+  const baseCosts = [1.03, 0.94, 0.93, 0.93, 0.97, 0.97, 1.07, 0.92, 0.91];
+  const headCosts = [0.93, 1, 1.08, 0.99, 1.01, 0.99, 1, 1.05, 1.1];
+  const task = (i: number) => `t${Math.floor(i / 3)}`;
+  const base = baseCosts.map((c, i) => unit(task(i), true, c));
+  // One failure, in t0's head.
+  const head = headCosts.map((c, i) => unit(task(i), i !== 0, c));
+  const r = diffOf(base, head);
+  const s = r.success!;
+  const cps = s.costPerSuccess;
+  // By hand: three equal groups, so plain means; head's success is (2/3 + 1 + 1) / 3 = 8/9.
+  close(cps.baseSpendPerRunUsd!, 8.67 / 9);
+  close(cps.headSpendPerRunUsd!, 9.15 / 9);
+  close(cps.baseUsd!, cps.baseSpendPerRunUsd! / s.baseRate!);
+  close(cps.headUsd!, cps.headSpendPerRunUsd! / s.headRate!);
+  close(cps.change!, (9.15 / 8.67) * (9 / 8) - 1);
+  assert.equal(cps.verdict, "higher");
+  assert.equal(s.verdict, "too few runs");
+  assert.equal(r.overall!.verdict, "no clear change");
+  assert.match(costPerSuccessLine(r), /^higher, \+19% \(p=0\.01\d*\): neither cost per run nor success is a clear change on its own$/);
+  const t = renderDiffTable(r, { width: 200 });
+  assert.match(t, /= spend per run with an outcome \$0\.963 → \$1\.02 \(\+5\.5%\) ÷ success 100\.0% → 88\.9%/);
+
+  // The same failure with head's spend up by half: cost per run is clear on its own, no note.
+  const dear = headCosts.map((c, i) => unit(task(i), i !== 0, c * 1.5));
+  const r2 = diffOf(base, dear);
+  assert.equal(r2.success!.costPerSuccess.verdict, "higher");
+  assert.equal(r2.overall!.verdict, "higher");
+  assert.doesNotMatch(costPerSuccessLine(r2), /neither/);
+});
+
 test("diff: base spending $0 with passes is not \"no passes\"", () => {
   const r = diffOf(passes("a", true, true, true, true, true).map((u) => ({ ...u, costUsd: 0 })), passes("a", true, true, true, true, true));
   assert.equal(r.success!.costPerSuccess.baseUsd, 0);

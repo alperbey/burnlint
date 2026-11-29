@@ -83,6 +83,13 @@ export interface CostPerSuccess {
   /** null with no passes. */
   baseUsd: number | null;
   headUsd: number | null;
+  /**
+   * Spend per run with an outcome, at the success line's mix of groups. Cost
+   * per success is exactly this ÷ the success rate, so the two show whether a
+   * change came from spend or from passes. null with no group on both sides.
+   */
+  baseSpendPerRunUsd: number | null;
+  headSpendPerRunUsd: number | null;
   /** Some runs with an outcome have calls whose spend is unknown (a failed call, or no price or usage): both figures are lower bounds. */
   lowerBound: boolean;
   /** headUsd / baseUsd - 1; null when either side has no passes. */
@@ -430,7 +437,8 @@ function success(base: Unit[], head: Unit[], o: Outcomes, test: DiffTest = "two-
     rated ? groups.reduce((s, g) => s + g.weight * (g[side].passed / g[side].known), 0) : null;
   const baseRate = rate("base");
   const headRate = rate("head");
-  const perSuccess = (us: Unit[]) => {
+  // Weighted means over runs with an outcome: passes is the success rate, spend / passes the cost per success.
+  const perRun = (us: Unit[]) => {
     if (!rated) return null;
     let spend = 0;
     let passes = 0;
@@ -439,8 +447,11 @@ function success(base: Unit[], head: Unit[], o: Outcomes, test: DiffTest = "two-
       spend += (g.weight * k.reduce((s, u) => s + u.cost, 0)) / k.length;
       passes += (g.weight * k.filter((u) => u.pass).length) / k.length;
     }
-    return passes > 0 ? spend / passes : null;
+    return { spend, passes };
   };
+  const perSuccess = (m: { spend: number; passes: number } | null) => (m && m.passes > 0 ? m.spend / m.passes : null);
+  const baseMeans = perRun(base);
+  const headMeans = perRun(head);
 
   const samples = rated
     ? groups.map((g) => ({
@@ -468,8 +479,10 @@ function success(base: Unit[], head: Unit[], o: Outcomes, test: DiffTest = "two-
     headRate,
     change,
     costPerSuccess: costPerSuccess(
-      perSuccess(base),
-      perSuccess(head),
+      perSuccess(baseMeans),
+      perSuccess(headMeans),
+      baseMeans?.spend ?? null,
+      headMeans?.spend ?? null,
       rated
         ? groups.map((g) => ({
             weight: g.weight,
@@ -526,14 +539,17 @@ const sumsOf = (gs: PairSample[]): Sums => {
 function costPerSuccess(
   baseUsd: number | null,
   headUsd: number | null,
+  baseSpendPerRunUsd: number | null,
+  headSpendPerRunUsd: number | null,
   gs: PairSample[],
   cantTell: boolean,
   lowerBound: boolean,
 ): CostPerSuccess {
   const change = baseUsd != null && headUsd != null && baseUsd > 0 ? headUsd / baseUsd - 1 : null;
   const none = { pHigher: 1, pTwoSided: 1, minP: 1, method: "exact" as const, permutations: 0 };
+  const figures = { baseUsd, headUsd, baseSpendPerRunUsd, headSpendPerRunUsd, lowerBound, change };
   // No pass on either side: there is no cost per success to compare.
-  if (!gs.length || (baseUsd == null && headUsd == null)) return { baseUsd, headUsd, lowerBound, change, ...none, verdict: "can't tell" };
+  if (!gs.length || (baseUsd == null && headUsd == null)) return { ...figures, ...none, verdict: "can't tell" };
   const observed = ratioStatistic(sumsOf(gs));
   const { values, method } = pairDistribution(gs);
   // On the log scale, so a fixed tolerance: ties summed in another order, and infinities compared as they are.
@@ -551,10 +567,7 @@ function costPerSuccess(
   else if (pTwoSided < SIGNIFICANCE) verdict = observed > 0 ? "higher" : "lower";
   else verdict = "no clear change";
   return {
-    baseUsd,
-    headUsd,
-    lowerBound,
-    change,
+    ...figures,
     pHigher: p(higher),
     pTwoSided,
     minP,

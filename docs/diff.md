@@ -87,7 +87,7 @@ burnlint diff base/ head/ --outcomes outcomes.jsonl --fail-success-drop 10
 `outcomes.jsonl` has one line per run: `{"run": "<trace id or Claude Code session id>", "pass": true}`. burnlint never grades output itself.
 
 - **Success** is tested like cost, on failures instead of dollars. `--fail-success-drop <points>` exits 1 when the success rate fell more than that many percentage points and the runs show a drop clearly. It runs even when cost can't be compared, so a head whose every run failed early still fails it.
-- **Cost per success** is all spend on runs with an outcome, divided by the passes. It gets its own verdict: the same test, with each run keeping its cost and its outcome together. A side with no passes has an infinite cost per success.
+- **Cost per success** is all spend on runs with an outcome, divided by the passes. It gets its own verdict: the same test, with each run keeping its cost and its outcome together. A side with no passes has an infinite cost per success. The line under it splits the figure into its two parts, spend per run with an outcome ÷ success rate, so you can see whether spend or passes moved it. When neither cost per run nor success is a clear change on its own, the verdict says so: spend and passes together can tip it, for example one expensive failed run.
 - If any compared run has no outcome, both verdicts are `can't tell`.
 
 Pass/fail carries little information per run, so few runs can only show a collapse: in a single group of 3 runs, not even 3/3 → 0/3 is clear. Grouping by input makes the test much stronger: five inputs that flip from pass to fail fail the gate.

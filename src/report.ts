@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { basename, extname, relative, sep } from "node:path";
 import type { AuditResult, RunSummary } from "./audit.js";
-import { SIGNIFICANCE, type DiffResult } from "./diff.js";
+import { SIGNIFICANCE, type DiffResult, type Verdict } from "./diff.js";
 import type { Finding } from "./model.js";
 import { escapeMd, plainDeep } from "./text.js";
 
@@ -371,11 +371,14 @@ export function costPerSuccessLine(r: DiffResult): string {
     c.change != null ? signedPct(c.change) : c.headUsd == null ? "head has no passes" : c.baseUsd == null ? "base has no passes" : "?";
   // Under --fail-above the cost line is one-sided; say that this one isn't, so the two don't seem to disagree.
   const p = (r.overall?.test === "rise" ? "two-sided " : "") + pValue(c.pTwoSided);
+  // Spend and passes together can be clear when neither is alone (one expensive failed run does it): say so.
+  const clear = (v: Verdict | undefined) => v === "higher" || v === "lower";
+  const jointNote = !clear(r.overall?.verdict) && !clear(s.verdict) && s.change !== 0 ? ": neither cost per run nor success is a clear change on its own" : "";
   switch (c.verdict) {
     case "higher":
-      return `higher, ${ch} (${p})`;
+      return `higher, ${ch} (${p})${jointNote}`;
     case "lower":
-      return `lower, ${ch} (${p})`;
+      return `lower, ${ch} (${p})${jointNote}`;
     case "no clear change":
       return c.change != null && Math.abs(c.change) < 1e-12 ? "no change" : `no clear change: ${ch}, not clearly beyond run-to-run noise (${p})`;
     case "too few runs":
@@ -435,7 +438,12 @@ export function renderDiffTable(result: DiffResult, opts: TableOptions = {}): st
       const each = (x: number | null) => (x == null ? "no passes" : usd(x));
       const lead = `  per success   ${each(cps.baseUsd)} → ${each(cps.headUsd)}   `;
       hanging(lead, costPerSuccessLine(r), opts.width).forEach((l, i) => out.push(i ? l : lead + c(ccolor, l.slice(lead.length))));
-      const note = ["all spend on runs with an outcome ÷ passes, failed runs included"];
+      const spend =
+        cps.baseSpendPerRunUsd != null && cps.headSpendPerRunUsd != null
+          ? `${usd(cps.baseSpendPerRunUsd)} → ${usd(cps.headSpendPerRunUsd)}${cps.baseSpendPerRunUsd > 0 ? ` (${signedPct(cps.headSpendPerRunUsd / cps.baseSpendPerRunUsd - 1)})` : ""}`
+          : "?";
+      const rates = s.baseRate != null && s.headRate != null ? `${pct(s.baseRate)} → ${pct(s.headRate)}` : "?";
+      const note = [`= spend per run with an outcome ${spend} ÷ success ${rates}`, "failed runs' spend included"];
       if (cps.lowerBound) note.push("lower bound: some runs have calls whose spend is unknown (failed, or without a price or usage)");
       out.push(...hanging(" ".repeat(16), note.join(" · "), opts.width).map(dim));
     }

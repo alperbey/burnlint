@@ -168,7 +168,7 @@ $ burnlint diff normal.jsonl reread.jsonl --group-by bench.task --outcomes outco
   success       100.0% → 100.0%   no change
                 passed 9/9 → 9/9 · at base's mix of groups
   per success   $0.081 → $0.111   higher, +38% (p<0.001)
-                all spend on runs with an outcome ÷ passes, failed runs included
+                = spend per run with an outcome $0.081 → $0.111 (+38%) ÷ success 100.0% → 100.0% · failed runs' spend included
 
   group      side  runs    mean  ...  cache  passed
   review     base     3  $0.133  ...    79%     3/3
@@ -176,7 +176,7 @@ $ burnlint diff normal.jsonl reread.jsonl --group-by bench.task --outcomes outco
   ...
 ```
 
-If any compared run has no outcome, both the success and the cost-per-success verdicts are `can't tell`; so is cost per success when a run with an outcome has calls with no price or no usage. A failed call whose spend is unknown doesn't stop the verdict: the figures are marked as lower bounds. Cost per success has no CI gate yet; on 8,000 splits of 18 same-setup runs into base and head, its verdict called a change in 4.97% (the test's 5% level, as designed).
+If any compared run has no outcome, both the success and the cost-per-success verdicts are `can't tell`; so is cost per success when a run with an outcome has calls with no price or no usage. A failed call whose spend is unknown doesn't stop the verdict: the figures are marked as lower bounds. Cost per success has no CI gate yet; on 8,000 splits of 18 same-setup runs into base and head, its verdict called a change in 4.97% (the test's 5% level, as designed); on 18 and 27 runs that each held one real failure, 4.9% and 5.2%. Failed runs tend to be the expensive ones (both failures there cost 1.4-2.5x their passing pool mates), so where one lands moves both figures: most of those calls came from splits where the failed run was alone in its half of its task, and in about 70% of them cost per run was called too. The line under the verdict splits cost per success into spend per run ÷ success rate; when neither cost per run nor success is a clear change on its own, the verdict says so.
 
 **Few runs can only show a collapse.** Pass/fail carries little information per run. In a single group of 3 runs, no drop is ever clear, not even 3/3 → 0/3. In one group of 5, 5/5 → 1/5 is; 5/5 → 2/5 isn't. Groups add up: 2 tasks × 3 runs show 6/6 → 1/6, 3 tasks × 5 runs show 15/15 → 10/15. These are for the CI gate (one-sided p < 0.05); without `--fail-success-drop`, the verdict is two-sided and needs a little more. The test is much stronger when each input is its own group (`--group-by` with an input id on the root span): it then works like a sign test. Five inputs that flip from pass to fail, with none flipping back, fail the gate (p = 1/32); without the gate, the verdict calls it clear from six.
 
