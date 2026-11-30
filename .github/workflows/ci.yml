@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
+
+      # The action from this checkout, running this build (BURNLINT_CLI) instead
+      # of the npm release. Run twice: the second run must update the first
+      # run's pull request comment, not add another.
+      - id: first
+        uses: ./
+        env:
+          BURNLINT_CLI: ${{ github.workspace }}/dist/cli.js
+        with:
+          base: fixtures/ai-sdk-v7-semconv.jsonl
+          head: fixtures/ai-sdk-v7-prefix.jsonl
+          fail-above: "10"
+      - id: second
+        uses: ./
+        env:
+          BURNLINT_CLI: ${{ github.workspace }}/dist/cli.js
+        with:
+          base: fixtures/ai-sdk-v7-semconv.jsonl
+          head: fixtures/ai-sdk-v7-prefix.jsonl
+          fail-above: "10"
+      - name: Check the action's outputs and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST_EXIT: ${{ steps.first.outputs.exit-code }}
+          SECOND_EXIT: ${{ steps.second.outputs.exit-code }}
+          REPORT: ${{ steps.second.outputs.report }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          test "$FIRST_EXIT" = 0
+          test "$SECOND_EXIT" = 0
+          grep -q '^### burnlint diff$' "$REPORT"
+          if [ -n "$PR" ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+              --jq '[.[] | select(.body | startswith("<!-- burnlint diff -->"))] | length' | awk '{s+=$1} END {print s}')
+            echo "burnlint comments on #$PR: $n"
+            test "$n" = 1
+          fi
