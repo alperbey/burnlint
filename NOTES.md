@@ -187,3 +187,8 @@ No blocker. Fixed:
 - A Codex usage record with no `turn_context` is noted as a call with no model.
 
 Left as is: the comment lookup matches the marker from any author (filtering on the bot would miss comments posted with a personal token); two uses of the action on one PR share one comment; `codex_error_info` isn't read (the note says "ended with an error", not "API error"); interactive sessions, compaction and forked threads aren't in the fixtures (all six are `codex exec`).
+
+## 2026-11-30: 0.5.0 published
+
+- `burnlint@0.5.0` on npm (`latest`), from a113873 (PR #1, fast-forwarded onto main). Published `dist.shasum` 9b77e152a4e672edea6e494f2b50331d58d0ae3c equals the local `npm pack`; tag `v0.5.0` pushed.
+- The action's npm path (no `BURNLINT_CLI`) checked after publishing: `action/diff.sh` with `BURNLINT_VERSION=0.5.0`, run from a folder that isn't burnlint, fetched the package and wrote the report (exit 0). Run inside this repo it fails with `burnlint: command not found` (exit 127): `npm exec --package=burnlint@…` in a project named burnlint looks for the local project's bin. Users' repos aren't named burnlint; CI here uses `BURNLINT_CLI`, so it doesn't hit this.
