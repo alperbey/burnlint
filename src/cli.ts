@@ -24,8 +24,9 @@ Usage:
   burnlint rules              List rules
 
 Inputs (detected per file):
-  Claude Code session logs     ~/.claude/projects/**/*.jsonl (default when no path is given)
-  Codex CLI sessions           ~/.codex/sessions/**/*.jsonl
+  Claude Code session logs     ~/.claude/projects/**/*.jsonl
+  Codex CLI sessions           ~/.codex/sessions/**/*.jsonl ($CODEX_HOME/sessions)
+                               (with no path, audit reads both folders, where they exist)
   OTLP/JSON traces             OpenTelemetry GenAI spans, .json or .jsonl
 
 Options:
@@ -408,12 +409,13 @@ async function main(argv: string[]): Promise<number> {
 
   let targets = paths;
   if (!targets.length) {
-    const def = join(homedir(), ".claude", "projects");
-    if (!existsSync(def)) {
-      process.stderr.write(`no path given and ${def} does not exist\n`);
+    // Where Claude Code and Codex CLI keep their sessions (Codex's home moves with CODEX_HOME).
+    const defaults = [join(homedir(), ".claude", "projects"), join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions")];
+    targets = defaults.filter((d) => existsSync(d));
+    if (!targets.length) {
+      process.stderr.write(`no path given, and neither ${defaults.join(" nor ")} exists\n`);
       return 2;
     }
-    targets = [def];
   }
   for (const t of targets) {
     if (!existsSync(t)) {

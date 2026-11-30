@@ -10,7 +10,7 @@ burnlint supports P&L decisions about agents. Primary users are people building 
 
 - `npm install`
 - `npm test` builds (tsc) and runs node:test on `dist/test/*.test.js`
-- `node dist/cli.js audit <paths>` (no path = `~/.claude/projects`; `-v` for each occurrence, `--runs-per-month <n>` for a monthly projection, `--outcomes <file>` for success and cost per successful run, `-f json|md`)
+- `node dist/cli.js audit <paths>` (no path = `~/.claude/projects` and `~/.codex/sessions` (`$CODEX_HOME`), those that exist; `-v` for each occurrence, `--runs-per-month <n>` for a monthly projection, `--outcomes <file>` for success and cost per successful run, `-f json|md`)
 - `node dist/cli.js diff <base> <head>` (cost per run before/after, grouped; `--group-by <label>`, `--fail-above <pct>`, `--outcomes <file>`, `--fail-success-drop <points>`, `-f json|md`)
 - `node dist/cli.js record -o run.jsonl` (OTLP/HTTP receiver, protobuf or JSON, on 127.0.0.1:4318, Ctrl-C to stop)
 - `npm run update-prices` refreshes `src/pricing/prices.json` from LiteLLM

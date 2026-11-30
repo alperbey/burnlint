@@ -11,7 +11,7 @@ burnlint reads agent traces and reports cost per run, before/after changes with 
 
 | The user wants to know | Run |
 |---|---|
-| What their Claude Code sessions cost and what was avoidable | `npx burnlint audit` (reads `~/.claude/projects`) |
+| What their Claude Code or Codex CLI sessions cost and what was avoidable | `npx burnlint audit` (reads `~/.claude/projects` and `~/.codex/sessions`; give one folder for one agent) |
 | The same for a trace file or folder | `npx burnlint audit <file-or-dir>` |
 | What that comes to per month | `npx burnlint audit <path> --runs-per-month <n>` |
 | Every occurrence behind a finding | add `-v` |
@@ -24,7 +24,7 @@ Claude Code keeps one folder per project in `~/.claude/projects/`, named after t
 
 Output formats: `audit` takes `-f table|json|md` (md for PR comments); `diff` takes `-f table|json`. Run `npx burnlint --help` for every option.
 
-Inputs: Claude Code session logs (`~/.claude/projects`, the default), Codex CLI sessions (`~/.codex/sessions`, give the path), OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
+Inputs: Claude Code session logs (`~/.claude/projects`) and Codex CLI sessions (`~/.codex/sessions`, or `$CODEX_HOME/sessions`), both read by default, OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
 
 ## Read the audit
 

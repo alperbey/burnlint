@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { tmpFile } from "./helpers.js";
@@ -85,4 +86,25 @@ test("--runs-per-month must be a volume above zero", () => {
   const ok = run("audit", fixture, "--runs-per-month", "10,000");
   assert.equal(ok.status, 0);
   assert.match(ok.stdout, /per month .* at 10,000 runs/);
+});
+
+test("audit with no path reads Claude Code's and Codex's session folders, where they exist", () => {
+  const home = mkdtempSync(join(tmpdir(), "burnlint-home-"));
+  const noPath = (env: Record<string, string> = {}) => {
+    const r = spawnSync(process.execPath, [cli, "audit", "-f", "json"], { encoding: "utf8", env: { ...process.env, HOME: home, CODEX_HOME: "", ...env } });
+    return { ...r, sources: r.status === 2 ? [] : [...new Set((JSON.parse(r.stdout) as { runs: { source: string }[] }).runs.map((x) => x.source))].sort() };
+  };
+  const none = noPath();
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /neither .*\.claude\/projects nor .*\.codex\/sessions exists/);
+
+  mkdirSync(join(home, ".codex", "sessions"), { recursive: true });
+  cpSync(join(root, "fixtures", "codex"), join(home, ".codex", "sessions", "2026"), { recursive: true });
+  assert.deepEqual(noPath().sources, ["codex"]);
+
+  mkdirSync(join(home, ".claude", "projects", "-w-proj"), { recursive: true });
+  cpSync(join(root, "fixtures", "claude-code-session.jsonl"), join(home, ".claude", "projects", "-w-proj", "s.jsonl"));
+  assert.deepEqual(noPath().sources, ["claude-code", "codex"]);
+  // CODEX_HOME moves Codex's folder.
+  assert.deepEqual(noPath({ CODEX_HOME: join(home, "elsewhere") }).sources, ["claude-code"]);
 });

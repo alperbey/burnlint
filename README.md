@@ -27,6 +27,7 @@ Try it on your Claude Code history, no setup: `npx burnlint audit`
 It works on any agent, not one framework:
 
 - **Claude Code** session logs (`~/.claude/projects/**/*.jsonl`), no setup needed
+- **Codex CLI** sessions (`~/.codex/sessions/**/*.jsonl`), no setup needed
 - **OpenTelemetry GenAI traces** (`gen_ai.*` spans, OTLP/JSON), which most agent SDKs and CLIs can emit
 - **OpenInference traces** (`openinference.span.kind` spans), checked on the OpenAI Agents SDK
 - Any of these as protobuf or JSON, recorded from a running agent with `burnlint record`
@@ -34,14 +35,13 @@ It works on any agent, not one framework:
 Everything runs locally. No network calls, and message content is never printed.
 
 ```
-npx burnlint audit                      # your Claude Code history
+npx burnlint audit                      # your Claude Code and Codex CLI history
 npx burnlint audit traces.json          # an OTLP/JSON export
 npx burnlint audit ./traces --runs-per-month 20000  # what it comes to at your volume
 npx burnlint audit ./traces --fail-on high -f md   # CI, Markdown for PR comments
 npx burnlint record -o run.jsonl        # capture OTLP traces from a running agent
 npx burnlint diff base.jsonl head.jsonl --fail-above 15  # did this change make runs cost more?
 npx burnlint diff base/ head/ --outcomes outcomes.jsonl  # ...and do they still pass?
-npx burnlint audit ~/.codex/sessions    # your Codex CLI history
 ```
 
 In GitHub Actions, `uses: alperbey/burnlint@v0.5.0` runs `diff` on a pull request and comments the result ([GitHub Action](#github-action)).
@@ -294,7 +294,7 @@ Read directly. Handled quirks:
 
 ### Codex CLI sessions
 
-Read directly from the rollout files, `burnlint audit ~/.codex/sessions`. Checked against Codex CLI 0.172.0 with gpt-5.4-mini (`fixtures/codex/`): tokens equal Codex's own per-call usage records on every call.
+Read directly from the rollout files: `burnlint audit` with no path reads `~/.codex/sessions` (or `$CODEX_HOME/sessions`) along with Claude Code's folder; `burnlint audit ~/.codex/sessions` reads Codex alone. Checked against Codex CLI 0.172.0 with gpt-5.4-mini (`fixtures/codex/`): tokens equal Codex's own per-call usage records on every call.
 
 - One model call per `token_usage_record`, counted once per response id; the running totals Codex also writes are never summed. Cached input is priced as cache reads.
 - The model comes from each turn's settings, so a session resumed with another model is priced per call.
