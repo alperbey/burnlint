@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/alperbey/burnlint/main/icon.png" alt="burnlint logo" width="120" align="right">
+
 # burnlint
 
 **One line in a system prompt can make every agent run cost 4× more, and your tests will still pass.** burnlint catches it before it ships.

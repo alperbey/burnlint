@@ -4,6 +4,7 @@
   "author": { "name": "alperbey", "url": "https://github.com/alperbey" },
   "homepage": "https://github.com/alperbey/burnlint",
   "repository": "https://github.com/alperbey/burnlint",
+  "icon": "./icon.png",
   "license": "MIT",
   "keywords": ["agent-cost", "cost-regression", "llm-cost", "claude-code", "opentelemetry", "prompt-caching"]
 }

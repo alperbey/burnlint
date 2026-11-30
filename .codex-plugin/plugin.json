@@ -7,5 +7,6 @@
   "repository": "https://github.com/alperbey/burnlint",
   "license": "MIT",
   "keywords": ["agent-cost", "cost-regression", "llm-cost", "codex", "opentelemetry", "prompt-caching"],
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "interface": { "displayName": "burnlint", "logo": "./icon.png", "composerIcon": "./icon.png" }
 }
