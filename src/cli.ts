@@ -25,6 +25,7 @@ Usage:
 
 Inputs (detected per file):
   Claude Code session logs     ~/.claude/projects/**/*.jsonl (default when no path is given)
+  Codex CLI sessions           ~/.codex/sessions/**/*.jsonl
   OTLP/JSON traces             OpenTelemetry GenAI spans, .json or .jsonl
 
 Options:
@@ -36,7 +37,7 @@ Options:
       --medium-usd <n>           Cost for medium severity (default 0.1)
       --runs-per-month <n>       Project spend and avoidable spend to this many runs a month
       --outcomes <file.jsonl>    Pass/fail per run from your own tests or evals, one JSON object a
-                                 line: {"run": "<OTLP trace id or Claude Code session id>", "pass": true}.
+                                 line: {"run": "<OTLP trace id or session id>", "pass": true}.
                                  Adds success rate and cost per successful run. Other keys are ignored.
   -v, --verbose                  Show each occurrence, file paths and all notes
   -h, --help
@@ -176,7 +177,7 @@ function loadOutcomes(file: string | undefined): Outcomes | undefined | number {
 /** A file none of whose rows names a run here is the wrong file or the wrong kind of id. */
 function noMatch(o: Outcomes, runs: RunSummary[]): string {
   const example = runs[0] ? `; runs here have ids like ${outcomeId(runs[0])}` : "";
-  return `--outcomes ${o.file}: none of its ${o.rows.size} run id(s) match a run here (ids are OTLP trace ids or Claude Code session ids${example})`;
+  return `--outcomes ${o.file}: none of its ${o.rows.size} run id(s) match a run here (ids are OTLP trace ids, or Claude Code or Codex session ids${example})`;
 }
 
 function runDiff(

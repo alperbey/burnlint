@@ -109,7 +109,7 @@ export interface CostPerSuccess {
 
 export interface Side {
   paths: string[];
-  /** Units of work found (a Claude Code session with its sub-agents, or one OTLP trace). */
+  /** Units of work found (a Claude Code or Codex session with its sub-agents, or one OTLP trace). */
   runs: number;
   /** Runs with at least one priced call. */
   counted: number;
@@ -283,7 +283,7 @@ export function compare(
 /** A run's own label, never one inherited from Object (`--group-by constructor`). */
 const label = (r: RunSummary, key: string): string | undefined => (Object.hasOwn(r.labels, key) ? r.labels[key] : undefined);
 
-/** Runs summed into units of work (a Claude Code session with its sub-agents), each with its group. */
+/** Runs summed into units of work (a Claude Code or Codex session with its sub-agents), each with its group. */
 function units(runs: RunSummary[], groupBy: string | undefined): Unit[] {
   return unitsOf(runs).map((rs) => {
     // The main run's labels name the unit; a sub-agent's may differ.

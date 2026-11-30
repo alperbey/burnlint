@@ -1,6 +1,6 @@
 ---
 name: burnlint
-description: Measure what AI agent runs cost and catch cost regressions, locally, from Claude Code session logs or OpenTelemetry traces. Use when the user asks why an agent run or Claude Code session was expensive, why cost spiked (for example after resuming a session, or cache_creation_input_tokens jumped), whether a prompt, tool or model change made runs more expensive, what a successful run costs, or wants an agent cost check in CI.
+description: Measure what AI agent runs cost and catch cost regressions, locally, from Claude Code or Codex session logs or OpenTelemetry traces. Use when the user asks why an agent run or Claude Code session was expensive, why cost spiked (for example after resuming a session, or cache_creation_input_tokens jumped), whether a prompt, tool or model change made runs more expensive, what a successful run costs, or wants an agent cost check in CI.
 ---
 
 # burnlint
@@ -24,11 +24,11 @@ Claude Code keeps one folder per project in `~/.claude/projects/`, named after t
 
 Output formats: `audit` takes `-f table|json|md` (md for PR comments); `diff` takes `-f table|json`. Run `npx burnlint --help` for every option.
 
-Inputs: Claude Code session logs, OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
+Inputs: Claude Code session logs (`~/.claude/projects`, the default), Codex CLI sessions (`~/.codex/sessions`, give the path), OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
 
 ## Read the audit
 
-A run is one OTLP trace, or one Claude Code session with its sub-agents.
+A run is one OTLP trace, or one Claude Code or Codex session with its sub-agents.
 
 - `perRun`: `meanUsd`, `medianUsd`, `p90Usd`, `maxUsd` per run; `avoidableUsd` per run and `avoidableShare` of spend; `incomplete` counts runs with some unpriced calls (their cost is a lower bound).
 - `excludedRuns`: runs with no priced call (`failed`, `unpriced`). They are left out of cost per run, never counted as $0.
@@ -53,7 +53,7 @@ Exit codes: 0 pass, 1 a `--fail-on`, `--fail-above` or `--fail-success-drop` gat
 
 ## Outcomes file
 
-JSONL, one line per run: `{"run": "<trace id or Claude Code session id>", "pass": true}`. burnlint never grades output. Use `false` when the agent ran and didn't deliver (wrong answer, turn limit, cut off); leave the run out when nobody could grade it.
+JSONL, one line per run: `{"run": "<trace id or session id>", "pass": true}`. burnlint never grades output. Use `false` when the agent ran and didn't deliver (wrong answer, turn limit, cut off); leave the run out when nobody could grade it.
 
 ## Notes
 

@@ -220,7 +220,9 @@ function savable(f: Finding): string {
 function runLabel(run: RunSummary | undefined, f: Finding): string {
   const [base, rest] = f.runId.split("#");
   const where = run?.project ?? run?.agent ?? basename(f.file, extname(f.file));
-  const id = (run?.session ?? rest ?? base ?? "").slice(0, 8);
+  const full = run?.session ?? rest ?? base ?? "";
+  // A UUIDv7 (Codex thread ids) starts with a timestamp: sessions started minutes apart share their first 8 characters.
+  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-7/i.test(full) ? full.slice(-8) : full.slice(0, 8);
   const sub = run?.project && run.agent ? ` sub-agent ${run.agent.replace(/^agent-/, "").slice(0, 7)}` : "";
   return `${where} ${id}${sub}`;
 }

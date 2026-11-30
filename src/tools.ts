@@ -22,7 +22,7 @@ function sortDeep(v: unknown): unknown {
 const PATH_KEYS = ["file_path", "filePath", "path", "filename", "file", "notebook_path", "uri", "url"];
 
 const READ_NAMES = /^(read|read_file|readfile|view|view_file|open_file|cat|get_file_contents|read_many_files)$/i;
-const SHELL_NAMES = /^(bash|shell|sh|exec|run_command|run_terminal_cmd|execute_command|device_bash|terminal)$/i;
+const SHELL_NAMES = /^(bash|shell|sh|exec|run_command|run_terminal_cmd|execute_command|device_bash|terminal|exec_command|local_shell)$/i;
 const WRITE_NAMES = /^(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|str_replace|str_replace_editor|apply_patch|replace|delete_file|patch)$/i;
 
 /** Strip MCP-style prefixes: mcp__server__tool -> tool. */

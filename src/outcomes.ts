@@ -6,8 +6,8 @@ import { hexId } from "./adapters/otlp.js";
  * burnlint never judges output itself; it joins these to cost.
  *
  * JSONL, one object per line: {"run": "<id>", "pass": true|false}. The id is
- * an OTLP trace id (hex, or base64 as some exporters write it) or a Claude
- * Code session id. Other keys are ignored and never printed: an eval harness
+ * an OTLP trace id (hex, or base64 as some exporters write it), a Claude
+ * Code session id or a Codex thread id. Other keys are ignored and never printed: an eval harness
  * may add scores or notes, and notes may hold model output.
  */
 export interface Outcomes {
@@ -59,7 +59,7 @@ export function readOutcomes(file: string): Outcomes {
     }
     if (typeof row !== "object" || row === null || Array.isArray(row)) throw bad(n, `expected an object with "run" and "pass"`);
     const o = row as Record<string, unknown>;
-    if (typeof o.run !== "string" || !o.run.trim()) throw bad(n, `"run" must be a run id: an OTLP trace id or a Claude Code session id`);
+    if (typeof o.run !== "string" || !o.run.trim()) throw bad(n, `"run" must be a run id: an OTLP trace id, or a Claude Code or Codex session id`);
     if (!Object.hasOwn(o, "pass")) {
       const near = NEAR_PASS.find((k) => Object.hasOwn(o, k));
       throw bad(n, `no "pass"${near ? ` (found "${near}"; the key must be "pass")` : ""}`);
@@ -75,7 +75,7 @@ export function readOutcomes(file: string): Outcomes {
   return { file, rows };
 }
 
-/** The id an outcomes file names a run's unit of work by: its trace id, else its Claude Code session. */
+/** The id an outcomes file names a run's unit of work by: its trace id, else its session (Claude Code, Codex). */
 export function outcomeId(r: { traceId?: string; session?: string; id: string }): string {
   return normalizeRunId(r.traceId ?? r.session ?? r.id);
 }

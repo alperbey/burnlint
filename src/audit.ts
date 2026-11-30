@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { looksLikeClaudeCode, readClaudeCode } from "./adapters/claude-code.js";
+import { looksLikeCodex, readCodex } from "./adapters/codex.js";
 import { looksLikeOtlp, readOtlp, type ReadOptions } from "./adapters/otlp.js";
 import { cacheWriteTotal, type Finding, type Run, type Severity } from "./model.js";
 import { outcomeId, type Outcomes } from "./outcomes.js";
@@ -87,7 +88,7 @@ export interface OutcomesSummary {
 }
 
 /**
- * A run here is a unit of work: a Claude Code session together with its
+ * A run here is a unit of work: a Claude Code or Codex session together with its
  * sub-agents, or one OTLP trace. Sub-agents are part of the task that started
  * them, so they don't count as runs of their own.
  */
@@ -179,6 +180,7 @@ function head(file: string, bytes = 65536): string {
 export function loadRuns(file: string, opts: ReadOptions = {}): Run[] | null {
   const text = head(file);
   if (looksLikeOtlp(text)) return readOtlp(file, opts);
+  if (looksLikeCodex(text)) return readCodex(file);
   if (looksLikeClaudeCode(text.split("\n").slice(0, 20))) return readClaudeCode(file);
   return null;
 }

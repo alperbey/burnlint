@@ -1,6 +1,6 @@
 # burnlint
 
-CLI that measures what agent runs cost and finds the avoidable part. Each finding has a rule id, severity, location, what it cost and what fixing it would save. Reads Claude Code session logs and OpenTelemetry traces (GenAI `gen_ai.*`, Vercel AI SDK `ai.*`, OpenInference), as OTLP/JSON or recorded from protobuf. Framework-agnostic by design: new agents are supported by adding a reader or a dialect mapper, never by special-casing rules.
+CLI that measures what agent runs cost and finds the avoidable part. Each finding has a rule id, severity, location, what it cost and what fixing it would save. Reads Claude Code session logs, Codex CLI rollout files and OpenTelemetry traces (GenAI `gen_ai.*`, Vercel AI SDK `ai.*`, OpenInference), as OTLP/JSON or recorded from protobuf. Framework-agnostic by design: new agents are supported by adding a reader or a dialect mapper, never by special-casing rules.
 
 ## Purpose
 
@@ -18,12 +18,12 @@ burnlint supports P&L decisions about agents. Primary users are people building 
 ## Layout
 
 - `src/model.ts` normalized model: Run > Turn > ModelCall + ToolCall, Tokens, Finding
-- `src/adapters/` one reader per source format (`claude-code.ts`, `otlp.ts`)
+- `src/adapters/` one reader per source format (`claude-code.ts`, `codex.ts`, `otlp.ts`)
 - `src/rules/` one pure function per rule, registered in `rules/index.ts`
 - `src/pricing.ts` price lookup, cost math, provider inference/relabeling
 - `src/record.ts` OTLP/HTTP receiver for `record`: appends each trace export as one JSONL line, JSON written as received, protobuf decoded by `src/otlp-protobuf.ts` (hand-written, no dependency) into the same OTLP/JSON form
 - `src/audit.ts` file discovery, format detection, runs rules; `src/outcomes.ts` the user's pass/fail file (reading, id normalization); `src/diff.ts` before/after comparison and its permutation test (cost, and success on failures); `src/report.ts` table/json/md; `src/cli.ts`
-- `fixtures/` real traces only (redacted), plus the script that generated each one. `*-exports.ndjson` hold raw OTLP/HTTP request bodies (from `scripts/gen-protobuf-fixture.mjs` and `scripts/gen-protobuf-fixture-python.py`), not trace files; `audit` skips `.ndjson`. `scripts/redact-claude-code.mjs` does the same for a Claude Code session log (allowlist of what the reader uses). `scripts/redact-capture.mjs` turns picked traces of a `record` capture into a fixture (content removed, tool results replaced by same-length filler, equal where equal; numbered file lines keep their numbers and get per-line filler, keyed with a per-run secret)
+- `fixtures/` real traces only (redacted), plus the script that generated each one. `*-exports.ndjson` hold raw OTLP/HTTP request bodies (from `scripts/gen-protobuf-fixture.mjs` and `scripts/gen-protobuf-fixture-python.py`), not trace files; `audit` skips `.ndjson`. `scripts/redact-claude-code.mjs` does the same for a Claude Code session log (allowlist of what the reader uses), `scripts/redact-codex.mjs` for Codex rollout files (`fixtures/codex/`). `scripts/redact-capture.mjs` turns picked traces of a `record` capture into a fixture (content removed, tool results replaced by same-length filler, equal where equal; numbered file lines keep their numbers and get per-line filler, keyed with a per-run secret)
 - `bench/<framework>/` agents run to capture real traces, each with its own pinned package.json (never a dependency of burnlint). `bench/ai-sdk/agent.mjs`: read-only code reviewer on the Vercel AI SDK, 3 tasks x normal/prefix/reread (+ nocache on Anthropic), `--provider anthropic|google|deepseek`; tools read a pinned commit (`--snapshot`) so batches on different days see the same code. `bench/openai-agents/agent.py`: the same tasks on the OpenAI Agents SDK + OpenInference (Python, pinned `requirements.txt`, own `.venv`), variants normal/prefix/reread. Raw captures go to `captures/` (gitignored: they hold prompts and tool results)
 
 ## Principles
@@ -50,6 +50,14 @@ Claude Code JSONL (checked on v2.1.x logs):
 - `usage.cache_creation` splits 5m vs 1h writes; 1h writes cost more.
 - `isSidechain` = sub-agent; `isMeta` user lines are not human input.
 - `Read` results list lines as `N<TAB>text` (not `N→text`); image reads come back as image blocks.
+
+Codex CLI rollout JSONL (checked on 0.172.0, gpt-5.4-mini, 2026-11-28/29; `fixtures/codex/`):
+- `~/.codex/sessions/YYYY/MM/DD/rollout-<local time>-<thread id>.jsonl`, one file per thread. Thread ids are UUIDv7 (time first, so show the tail). A resume appends to the same file (folder of the day it started); a sub-agent gets its own file, whose `session_meta.session_id` is the parent's thread id.
+- First line `session_meta` (about 22KB: base instructions). Its payload key order is not fixed by name; `cli_version` comes before the instructions.
+- Usage once per call in `token_usage_record.payload.usage`, keyed by `response_id`; `turn_token_usage`, `thread_token_usage` and `event_msg/token_count` repeat or accumulate it. `input_tokens` includes `cached_input_tokens`; `output_tokens` includes reasoning; `cache_write_input_tokens` always 0 on OpenAI.
+- A call's response items (reasoning, message, function_call) come before its usage record; tool outputs after it. Model per turn from `turn_context.model` (by turn_id).
+- All file work goes through `exec_command` (shell). Its output has a header (Chunk ID, Wall time, exit code, token count) that differs between identical runs, then `Output:`.
+- Human input: a `user` message with content provenance `user` (`harness`, `tool` are injected). A refused call: `task_complete` with `error`, no usage record. Interrupt: `turn_aborted`, a call in flight leaves no record.
 
 OTel gen_ai via `opentelemetry-instrumentation-openai-v2` 2.3b0 (2.4b0 is broken against published util-genai; needs `wrapt<2`):
 - Provider is in `gen_ai.system` (older name), not `gen_ai.provider.name`.
@@ -109,14 +117,15 @@ Done:
 Next, in order:
 1. 0.3.1, the four fixes deferred from the 0.3.0 review: published as `burnlint@0.3.1` (2026-11-16, from 5c5cc96, made on the other computer). Run ids keep 12 hex unless traces in a file share them (then the whole trace id); the success gate runs when cost can't be compared; base64 ids unpadded or URL-safe; a UTF-8 BOM skipped. Its commit reached origin on 2026-11-26; `fix-0.3.1` had made the same fixes again and was merged onto it (see NOTES).
 2. Cost-per-success verdict in `diff`: published as `burnlint@0.4.0` (2026-11-26, tag `v0.4.0`, 4a356bf; `latest`; pre-release review by Fable 5.2, output fixes made). Permutation test of log(head / base) with each run's cost and outcome relabeled together (no passes = infinite), two-sided, no gate yet; `can't tell` when success can't tell or a run with an outcome is priced in part; a failed call's unknown spend only marks it a lower bound. p checked against a brute-force count; A/A on 8,000 splits of 18 same-setup runs (all passing): 4.97% called a change; on real failures (2026-11-29, agents-2 18 runs and deepseek-1 27, one failure each): 4.92% and 5.16%, the calls concentrated where the failed run is alone in its half (11-14.5% of those splits, 0-2.3% otherwise), because failed runs are the expensive ones (1.4-2.5x); cost per run was called too in 70% of them. Since then (branch `diff-cps-breakdown`, unreleased), `diff` shows cost per success = spend per run with an outcome ÷ success rate, and says when neither part is a clear change on its own.
-3. Outcomes recorded in the trace: waiting for a real tool that emits them, used for its own sake (Alper's own agents count; our bench doesn't, since we'd write both ends). Most likely the OTel `gen_ai.evaluation.result` event (experimental, usually sent as a log record, which `record` drops today). Decided 2026-11-24: no `--outcome-attr` of our own invention.
+3. Codex CLI reader (branch `codex-reader`, 2026-11-29, unreleased): rollout files read directly, cost per run, `diff` and outcomes. Tokens equal Codex's per-call usage on all 17 calls of 8 captured sessions (resume, sub-agent, refused call, interrupt; about $0.07 of API spend), cost equal to list-price arithmetic. No findings on Codex: every tool is a shell command. Codex's OTel export not read yet.
+4. Outcomes recorded in the trace: waiting for a real tool that emits them, used for its own sake (Alper's own agents count; our bench doesn't, since we'd write both ends). Most likely the OTel `gen_ai.evaluation.result` event (experimental, usually sent as a log record, which `record` drops today). Decided 2026-11-24: no `--outcome-attr` of our own invention.
 These are what let trade-off levers (model choice, context size) be advised.
 
 Later, unordered:
 - `diff`: findings added/removed; Markdown output; a GitHub Action.
 - Capture gaps: a lost automatic cache on OpenAI/Gemini (they report cache reads but no writes, so `cache-thrash` never fires there; seen on a real capture, `openai-agents-explain.jsonl` prefix run: 0 reads, +22-45% cost, no finding); caching off on a volatile prefix reports nothing; failed legacy `ai.*` runs aren't recognized as model calls; an attempt hidden inside an SDK retry is invisible in the trace (don't flag warm starts as retries).
 - Rules, only once a real trace shows money there: `oversized-tool-result`, `retry-loop`, `context-growth`. `model-overkill` after outcomes (counterfactual, needs careful wording).
-- More dialect mappers, each from a real capture: Claude Code OTel spans (`claude_code.*`, needs CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1; tool inputs need OTEL_LOG_TOOL_DETAILS=1), Codex CLI rollout JSONL + OTel, Gemini CLI (`gemini_cli.*`, `outfile` setting), Qwen Code (`qwen-code.*`).
+- More dialect mappers, each from a real capture: Claude Code OTel spans (`claude_code.*`, needs CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1; tool inputs need OTEL_LOG_TOOL_DETAILS=1), Codex CLI OTel, Gemini CLI (`gemini_cli.*`, `outfile` setting), Qwen Code (`qwen-code.*`).
 - An MCP server over the JSON output: a cheap add-on, not a priority.
 
 Dated log of all of the above: NOTES.md.
