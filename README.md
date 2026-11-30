@@ -365,7 +365,7 @@ OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT=10000 \
 
 ## Status
 
-v0.4. Working: Claude Code logs, Codex CLI sessions (cost only: every Codex tool is a shell command, which the rules leave alone), gen_ai OTLP, Vercel AI SDK 7 (both span formats; Anthropic, DeepSeek and Gemini providers checked), OpenAI Agents SDK via OpenInference, four rules, cost per run, `diff` for before/after cost per run with a CI gate, outcomes from your own pass/fail file (success rate and cost per successful run, success and cost per success compared in `diff`, `--fail-success-drop`), table / JSON / Markdown output, `record` for OTLP/HTTP (protobuf or JSON).
+v0.5. Working: Claude Code logs, Codex CLI sessions (cost only: every Codex tool is a shell command, which the rules leave alone), gen_ai OTLP, Vercel AI SDK 7 (both span formats; Anthropic, DeepSeek and Gemini providers checked), OpenAI Agents SDK via OpenInference, four rules, cost per run, `diff` for before/after cost per run with a CI gate, outcomes from your own pass/fail file (success rate and cost per successful run, success and cost per success compared in `diff`, `--fail-success-drop`), table / JSON / Markdown output (`audit` and `diff`), a GitHub Action that comments `diff` on a pull request, `record` for OTLP/HTTP (protobuf or JSON).
 
 New in 0.4: a verdict on cost per success in `diff`; JSON `success.costPerSuccess` gains `change`, `pHigher`, `pTwoSided`, `minP`, `method`, `permutations` and `verdict`. Base64 run ids in outcomes files must be a valid encoding of a 16-byte trace id (0.3.1 read any 22 base64 characters as one, rewriting some names); a group with no priced run on one side shows its passes in the table, with `–` for cost.
 

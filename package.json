@@ -1,6 +1,6 @@
 {
   "name": "burnlint",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Catch agent cost regressions before they ship: before/after cost per run with a significance test, cost per successful run, and the avoidable spend. Reads Claude Code and Codex logs and OpenTelemetry traces.",
   "repository": {
     "type": "git",
