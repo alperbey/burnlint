@@ -50,7 +50,7 @@ Diff:
   at base's mix of groups, with a permutation test of whether it is more than noise.
 
       --group-by <key>           Run label to group by (default: gen_ai.agent.name, else the
-                                 Claude Code project, else one group), e.g. a root-span attribute
+                                 Claude Code or Codex project, else one group), e.g. a root-span attribute
       --fail-above <pct>         Exit 1 if cost per run rose more than this many percent and the
                                  runs show a rise clearly (one-sided p < 0.05). A rise the runs
                                  can't tell from noise passes. Inputs must be the same on both
@@ -313,7 +313,7 @@ function gateResults(result: DiffResult, failAbove: number | undefined, failDrop
     // A green cost gate shouldn't be silent about fewer passes.
     const x = result.success;
     out.push({
-      status: "passed with a warning",
+      status: "warning",
       text: `head passed less often (${x.base.passed}/${x.base.known} -> ${x.head.passed}/${x.head.known}); success: ${successVerdictLine(result)}`,
     });
   }

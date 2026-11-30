@@ -38,7 +38,7 @@ function setup(): Ctx {
   };
 }
 
-/** Runs the script; `gh` is a fake that logs its arguments and request bodies, and lists `existingId` as a comment. */
+/** Runs the script; `gh` is a fake that logs its arguments and request bodies, and lists `existingId` as a comment ("fail": the listing fails). */
 function runAction(c: Ctx, env: Record<string, string>, existingId = "") {
   const bin = join(c.dir, "bin");
   mkdirSync(bin, { recursive: true });
@@ -49,7 +49,7 @@ function runAction(c: Ctx, env: Record<string, string>, existingId = "") {
     `#!/usr/bin/env bash
 echo "gh $*" >> "${log}"
 for a in "$@"; do case "$a" in body=@*) echo "--- body" >> "${log}"; cat "\${a#body=@}" >> "${log}";; esac; done
-case "$*" in *--paginate*) [ -n "${existingId}" ] && echo "${existingId}";; esac
+case "$*" in *--paginate*) [ "${existingId}" = fail ] && exit 1; [ -n "${existingId}" ] && echo "${existingId}";; esac
 exit 0
 `,
   );
@@ -121,7 +121,32 @@ test("action: when burnlint refuses to run, the step fails with its reason and c
   assert.match(r.stdout, /::error::burnlint diff didn't run \(exit 2\)/);
   assert.equal(r.gh, "");
   assert.match(r.summary, /didn't run \(exit 2\)/);
-  assert.ok(existsSync(join(c.dir, "burnlint-diff.err")));
+  const report = /^report=(.*)$/m.exec(r.output)![1]!;
+  assert.ok(existsSync(join(dirname(report), "stderr.txt")));
+});
+
+test("action: an empty base or head input is refused with exit 2, not 1 (a failed gate)", () => {
+  const c = setup();
+  const r = runAction(c, { BURNLINT_HEAD: "" });
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /::error::burnlint diff: the HEAD input is empty/);
+  assert.equal(r.gh, "");
+});
+
+test("action: when listing comments fails, it doesn't post a second one", () => {
+  const c = setup();
+  const r = runAction(c, { BURNLINT_HEAD: c.same }, "fail");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::warning::couldn't list the pull request's comments/);
+  assert.equal(r.gh.match(/^gh api /gm)!.length, 1);
+});
+
+test("action: two uses in one job keep separate reports", () => {
+  const c = setup();
+  const a = /^report=(.*)$/m.exec(runAction(c, {}).output)![1]!;
+  const b = /^report=(.*)$/m.exec(runAction(c, { BURNLINT_HEAD: c.same }).output)![1]!;
+  assert.notEqual(a, b);
+  assert.notEqual(readFileSync(a, "utf8"), readFileSync(b, "utf8"));
 });
 
 test("action.yml: runs the release it ships with, passes every input through the environment", () => {

@@ -161,7 +161,7 @@ test("runs with no priced call are left out of cost per run and counted as faile
   assert.equal(b.failedCalls, 1);
   assert.match(b.notes.join("\n"), /1 of 3 model call\(s\) failed with an API error/);
   assert.doesNotMatch(b.notes.join("\n"), /no usage data/);
-  assert.match(renderTable(r), /2 runs in 4 files · not counted: 1 failed, 1 with no usage data · 1 run priced in part \(lower bound\)/);
+  assert.match(renderTable(r), /2 runs in 4 files · not counted: 1 failed, 1 with no priced call · 1 run priced in part \(lower bound\)/);
 });
 
 test("nothing priced at all: no cost per run, and the header says why", () => {

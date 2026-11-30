@@ -30,10 +30,14 @@ export function plainDeep<T>(x: T): T {
 /**
  * Text for a Markdown table cell or list item: inert in GitHub Markdown. No
  * HTML, links, images, emphasis, code spans or entities, no cell breaks, and
- * no @mentions (a zero-width space after `@` keeps GitHub from linking it).
+ * no @mentions or bare URLs (a zero-width space after `@`, in `://` and after
+ * `www` keeps GitHub from linking them).
  */
 export function escapeMd(s: string): string {
   return plainText(s)
     .replace(/[\\`*_[\]<>#!~&|]/g, "\\$&")
-    .replace(/@/g, "@​");
+    .replace(/@/g, "@​")
+    // GitHub links bare URLs with no markup at all: break the scheme and "www.".
+    .replace(/:\/\//g, ":\u200b//")
+    .replace(/\b(www)\./gi, "$1\u200b.");
 }

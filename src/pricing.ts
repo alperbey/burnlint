@@ -70,9 +70,17 @@ export function modelCandidates(model: string): string[] {
   return out;
 }
 
-/** Cost of one model call in USD. null if the call has no usage or no price. */
+/**
+ * Providers that run a model on the user's machine (Codex CLI's ids). Their
+ * calls have no vendor price: a model name found in the table would price them
+ * at another vendor's API rates.
+ */
+export const LOCAL_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio", "oss"]);
+
+/** Cost of one model call in USD. null if the call has no usage or no price (local models never have one). */
 export function callCost(call: ModelCall, prices: PriceTable): number | null {
   if (!call.tokens) return null;
+  if (call.provider && LOCAL_PROVIDERS.has(call.provider)) return null;
   const p = prices.lookup(call.model);
   if (!p) return null;
   return tokensCost(call.tokens, p);

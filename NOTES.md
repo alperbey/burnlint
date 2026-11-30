@@ -173,3 +173,17 @@ For a pull request comment: heading (says when a gate failed or can't decide), a
 - `.github/workflows/ci.yml`: `npm test` on Node 20, then the action from the checkout (`uses: ./`, `BURNLINT_CLI` set on the step reaches the composite step's environment) run twice on the fixtures. On draft PR #1 the `github-actions[bot]` token with `pull-requests: write` posted one comment and the second run edited it (created 09:51:43Z, updated 09:51:44Z); the check step counts comments starting with the marker (1). The Markdown escapes (`gen\_ai`, `p\<0.05`) render as intended.
 - The first CI run failed: Node 20's `node --test` doesn't expand a glob. `scripts/test.mjs` lists the test files.
 - `audit` with no path now reads `~/.codex/sessions` (or `$CODEX_HOME/sessions`, Codex's default home) as well as `~/.claude/projects`, whichever exist; exit 2 when neither does.
+
+## 2026-11-30: pre-release review of 0.5.0 (Fable 5.2)
+
+No blocker. Fixed:
+- A Codex file with no `token_usage_record` (older versions, per the format notes; not seen on a real file) gave no run at all, so `audit`'s default path could drop old history silently. Its turns now count as calls of unknown usage, with a note naming `cli_version`; the run is "not counted: with no priced call".
+- A local Codex provider (ollama, lmstudio, oss) was relabeled from the model name and priced at that vendor's API rates (`mistral-small`). `callCost` now never prices a local provider's call, and it isn't listed as a model to add a price for.
+- "not counted: N with no usage data" said too much: the same count holds runs with usage but no price. Now "with no priced call".
+- CI's comment count would fail on every fork pull request (read-only token): counted only on the repo's own branches.
+- `diff -f md` printed "Passed, with a warning" for fewer passes when no success gate was asked for: it is a `Warning`, not a gate.
+- `escapeMd` let bare URLs through (GitHub links them with no markup): `://` and `www.` broken with a zero-width space.
+- Action: empty base/head exit 2 with `::error::` (was 1, a failed gate's code); a failed comment listing posts nothing rather than a second comment; one temp folder per use; the npm `burnlint` doesn't get `GH_TOKEN`; the truncated comment names everything it leaves out.
+- A Codex usage record with no `turn_context` is noted as a call with no model.
+
+Left as is: the comment lookup matches the marker from any author (filtering on the bot would miss comments posted with a personal token); two uses of the action on one PR share one comment; `codex_error_info` isn't read (the note says "ended with an error", not "API error"); interactive sessions, compaction and forked threads aren't in the fixtures (all six are `codex exec`).

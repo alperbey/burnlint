@@ -158,7 +158,7 @@ export function renderMarkdown(result: AuditResult): string {
 function runsSummary(r: AuditResult): string {
   const parts = [`${plural(r.perRun?.count ?? 0, "run")} in ${plural(r.files - r.ignoredFiles.length, "file")}`];
   const { failed, unpriced } = r.excludedRuns;
-  const left = [failed ? `${failed} failed` : "", unpriced ? `${unpriced} with no usage data` : ""].filter(Boolean);
+  const left = [failed ? `${failed} failed` : "", unpriced ? `${unpriced} with no priced call` : ""].filter(Boolean);
   if (left.length) parts.push(`not counted: ${left.join(", ")}`);
   const part = r.perRun?.incomplete ?? 0;
   if (part) parts.push(`${plural(part, "run")} priced in part (lower bound)`);
@@ -511,9 +511,9 @@ function cpsBreakdown(s: NonNullable<DiffResult["success"]>): string[] {
   return note;
 }
 
-/** What a gate decided: "failed" exits 1, "can't decide" exits 2. */
+/** What a gate decided: "failed" exits 1, "can't decide" exits 2. "warning" is not a gate: a change worth saying when no gate was asked about it. */
 export interface GateResult {
-  status: "failed" | "can't decide" | "passed with a warning" | "passed";
+  status: "failed" | "can't decide" | "passed with a warning" | "passed" | "warning";
   /** One line, as stderr prints it after "burnlint: ". */
   text: string;
 }
@@ -570,7 +570,7 @@ export function renderDiffMarkdown(result: DiffResult, gates: GateResult[] = [])
   }
 
   if (gates.length) {
-    for (const g of gates) out.push(`- **${g.status === "failed" ? "Failed" : g.status === "can't decide" ? "Can't decide" : g.status === "passed" ? "Passed" : "Passed, with a warning"}:** ${escapeMd(g.text)}`);
+    for (const g of gates) out.push(`- **${g.status === "failed" ? "Failed" : g.status === "can't decide" ? "Can't decide" : g.status === "passed" ? "Passed" : g.status === "warning" ? "Warning" : "Passed, with a warning"}:** ${escapeMd(g.text)}`);
     out.push("");
   }
 

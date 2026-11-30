@@ -46,12 +46,14 @@ jobs:
           SECOND_EXIT: ${{ steps.second.outputs.exit-code }}
           REPORT: ${{ steps.second.outputs.report }}
           PR: ${{ github.event.pull_request.number }}
+          # A pull request from a fork gets a read-only token: the action can't comment there.
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -euo pipefail
           test "$FIRST_EXIT" = 0
           test "$SECOND_EXIT" = 0
           grep -q '^### burnlint diff$' "$REPORT"
-          if [ -n "$PR" ]; then
+          if [ -n "$PR" ] && [ "$SAME_REPO" = true ]; then
             n=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
               --jq '[.[] | select(.body | startswith("<!-- burnlint diff -->"))] | length' | awk '{s+=$1} END {print s}')
             echo "burnlint comments on #$PR: $n"

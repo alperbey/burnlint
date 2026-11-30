@@ -7,12 +7,21 @@
 # a built dist/cli.js, runs that instead of the npm package (for tests).
 set -uo pipefail
 
-tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-report="$tmp/burnlint-diff.md"
-errors="$tmp/burnlint-diff.err"
 marker="<!-- burnlint diff -->"
 
-args=(diff "${BURNLINT_BASE:?base is required}" "${BURNLINT_HEAD:?head is required}" -f md)
+for v in BURNLINT_BASE BURNLINT_HEAD; do
+  if [ -z "${!v:-}" ]; then
+    echo "::error::burnlint diff: the ${v#BURNLINT_} input is empty"
+    exit 2
+  fi
+done
+
+# A folder of its own per use: two uses in one job keep their reports apart.
+tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/burnlint-diff.XXXXXX")
+report="$tmp/report.md"
+errors="$tmp/stderr.txt"
+
+args=(diff "$BURNLINT_BASE" "$BURNLINT_HEAD" -f md)
 [ -n "${BURNLINT_FAIL_ABOVE:-}" ] && args+=(--fail-above "$BURNLINT_FAIL_ABOVE")
 [ -n "${BURNLINT_OUTCOMES:-}" ] && args+=(--outcomes "$BURNLINT_OUTCOMES")
 [ -n "${BURNLINT_FAIL_SUCCESS_DROP:-}" ] && args+=(--fail-success-drop "$BURNLINT_FAIL_SUCCESS_DROP")
@@ -22,7 +31,8 @@ args=(diff "${BURNLINT_BASE:?base is required}" "${BURNLINT_HEAD:?head is requir
 if [ -n "${BURNLINT_CLI:-}" ]; then
   node "$BURNLINT_CLI" "${args[@]}" >"$report" 2>"$errors"
 else
-  npm exec --yes --package="burnlint@${BURNLINT_VERSION:?version is required}" -- burnlint "${args[@]}" >"$report" 2>"$errors"
+  # The token is only for the comment: burnlint and npm don't get it.
+  env -u GH_TOKEN npm exec --yes --package="burnlint@${BURNLINT_VERSION:-}" -- burnlint "${args[@]}" >"$report" 2>"$errors"
 fi
 code=$?
 cat "$errors" >&2
@@ -49,16 +59,18 @@ case "${GITHUB_EVENT_NAME:-}" in
 esac
 
 if [ "${BURNLINT_COMMENT:-true}" = "true" ] && [ -n "$pr" ]; then
-  body="$tmp/burnlint-comment.md"
+  body="$tmp/comment.md"
   { echo "$marker"; cat "$report"; } >"$body"
   # GitHub refuses comments over 65,536 characters: keep the verdicts, point to the summary for the rest.
   if [ "$(wc -c <"$body")" -gt 60000 ]; then
-    { echo "$marker"; sed '/^<details>/,$d' "$report"; echo; echo "The per-group table is in the job summary."; } >"$body"
+    { echo "$marker"; sed '/^<details>/,$d' "$report"; echo; echo "The per-group table, notes and prices are in the job summary."; } >"$body"
   fi
   repo="${GITHUB_REPOSITORY:?}"
-  id=$(gh api "repos/$repo/issues/$pr/comments" --paginate \
-    --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null | head -n 1)
-  if [ -n "$id" ]; then
+  # A listing that fails says nothing about an earlier comment: don't post a second one.
+  if ! ids=$(gh api "repos/$repo/issues/$pr/comments" --paginate \
+    --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null); then
+    echo "::warning::couldn't list the pull request's comments; the report is in the job summary"
+  elif id=$(printf '%s\n' "$ids" | head -n 1) && [ -n "$id" ]; then
     gh api -X PATCH "repos/$repo/issues/comments/$id" -F "body=@$body" >/dev/null ||
       echo "::warning::couldn't update the pull request comment (a pull request from a fork gets a read-only token); the report is in the job summary"
   else

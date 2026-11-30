@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { audit, type RunSummary } from "../src/audit.js";
@@ -242,7 +244,33 @@ test("diff -f md: verdict table, the gates' decisions, per-group table folded; e
   const header = out.split("\n").find((l) => l.startsWith("| Group |"))!;
   for (const row of rows) assert.equal(row.split("|").length, header.split("|").length, row);
   // A gate that passes is reported in the comment, not on stderr.
-  assert.match(out, /^- \*\*(Passed|Passed, with a warning|Failed|Can't decide):\*\* .*--fail-above|cost per run/m);
+  assert.match(out, /^- \*\*(?:Passed|Passed, with a warning):\*\* (?:--fail-above 10%|cost per run rose)/m);
+});
+
+test("diff -f md: fewer passes with no success gate asked for is a warning, not a gate that passed", () => {
+  const codex = fixture("codex");
+  const files = readdirSync(codex);
+  const dir = mkdtempSync(join(tmpdir(), "burnlint-cps-"));
+  const side = (name: string, ids: string[]) => {
+    mkdirSync(join(dir, name));
+    for (const f of files) if (ids.some((id) => f.includes(id))) copyFileSync(join(codex, f), join(dir, name, f));
+    return join(dir, name);
+  };
+  // Threads b and e (with its sub-agent) before; a_d and f after, f failing.
+  const base = side("base", ["01a222a1-402a", "01a222a1-c65d", "01a222a1-d9f2"]);
+  const head = side("head", ["01a222a0-a674", "01a226d7-d21e"]);
+  const outcomes = join(dir, "o.jsonl");
+  writeFileSync(outcomes, [
+    { run: "01a222a1-402a-72c2-87e5-afe236c31c72", pass: true },
+    { run: "01a222a1-c65d-70f0-9c0a-2a1461069aa6", pass: true },
+    { run: "01a222a0-a674-7b31-a5a4-ee45bfda5205", pass: true },
+    { run: "01a226d7-d21e-71c3-b88c-59531111cde0", pass: false },
+  ].map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const r = run("diff", base, head, "--outcomes", outcomes, "-f", "md");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^- \*\*Warning:\*\* head passed less often \(2\/2 -\\> 1\/2\)/m);
+  assert.doesNotMatch(r.stdout, /^- \*\*Passed/m);
+  assert.match(r.stderr, /^burnlint: head passed less often/m);
 });
 
 test("diff markdown: the heading says when a gate failed; clear verdicts are bold", () => {

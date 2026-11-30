@@ -300,6 +300,7 @@ Read directly from the rollout files: `burnlint audit` with no path reads `~/.co
 - The model comes from each turn's settings, so a session resumed with another model is priced per call.
 - A resumed session is appended to its original file and stays one run. A sub-agent has its own file and counts in its parent's session.
 - A call the API refused (no usage record, an error on the turn) is unpriced and noted. An interrupted turn is noted too: a call in flight at that moment leaves no record, and may have been billed.
+- A file with no `token_usage_record` lines (older Codex versions; not checked on one) still counts its turns, unpriced, with a note. A model run locally (`ollama`, `lmstudio`, `--oss`) is never priced, even when another vendor sells a model of that name.
 - Every tool Codex uses on files is a shell command (`exec_command`), and the rules never report shell commands, so Codex sessions get cost per run, `diff` and outcomes but rarely a finding. OpenAI's cache is automatic and reports no writes, so `cache-thrash` can't fire there either.
 - With a ChatGPT plan instead of an API key, the dollars are what the same tokens would cost on the API, not what you pay.
 
@@ -365,7 +366,7 @@ OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT=10000 \
 
 ## Status
 
-v0.5. Working: Claude Code logs, Codex CLI sessions (cost only: every Codex tool is a shell command, which the rules leave alone), gen_ai OTLP, Vercel AI SDK 7 (both span formats; Anthropic, DeepSeek and Gemini providers checked), OpenAI Agents SDK via OpenInference, four rules, cost per run, `diff` for before/after cost per run with a CI gate, outcomes from your own pass/fail file (success rate and cost per successful run, success and cost per success compared in `diff`, `--fail-success-drop`), table / JSON / Markdown output (`audit` and `diff`), a GitHub Action that comments `diff` on a pull request, `record` for OTLP/HTTP (protobuf or JSON).
+v0.5. Working: Claude Code logs, Codex CLI sessions (cost, rarely a finding: Codex works on files through shell commands, which the rules leave alone), gen_ai OTLP, Vercel AI SDK 7 (both span formats; Anthropic, DeepSeek and Gemini providers checked), OpenAI Agents SDK via OpenInference, four rules, cost per run, `diff` for before/after cost per run with a CI gate, outcomes from your own pass/fail file (success rate and cost per successful run, success and cost per success compared in `diff`, `--fail-success-drop`), table / JSON / Markdown output (`audit` and `diff`), a GitHub Action that comments `diff` on a pull request, `record` for OTLP/HTTP (protobuf or JSON).
 
 New in 0.4: a verdict on cost per success in `diff`; JSON `success.costPerSuccess` gains `change`, `pHigher`, `pTwoSided`, `minP`, `method`, `permutations` and `verdict`. Base64 run ids in outcomes files must be a valid encoding of a 16-byte trace id (0.3.1 read any 22 base64 characters as one, rewriting some names); a group with no priced run on one side shows its passes in the table, with `–` for cost.
 

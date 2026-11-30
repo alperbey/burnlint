@@ -5,7 +5,7 @@ import { looksLikeCodex, readCodex } from "./adapters/codex.js";
 import { looksLikeOtlp, readOtlp, type ReadOptions } from "./adapters/otlp.js";
 import { cacheWriteTotal, type Finding, type Run, type Severity } from "./model.js";
 import { outcomeId, type Outcomes } from "./outcomes.js";
-import { callCost, PriceTable } from "./pricing.js";
+import { callCost, LOCAL_PROVIDERS, PriceTable } from "./pricing.js";
 import { defaultConfig, rules, type RuleConfig } from "./rules/index.js";
 
 export interface RunSummary {
@@ -232,7 +232,7 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
           priced++;
         } else if (t.call.failed) {
           failed++;
-        } else if (t.call.tokens && t.call.model) {
+        } else if (t.call.tokens && t.call.model && !(t.call.provider && LOCAL_PROVIDERS.has(t.call.provider))) {
           unpriced.add(t.call.model);
         }
       }

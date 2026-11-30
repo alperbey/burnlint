@@ -19,7 +19,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cli = join(root, "dist", "cli.js");
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 
-const HOSTILE = "evil\x1b[2J\x1b]8;;http://x\x07\nFAKE LINE\r‮axe.ts‬ <img src=x> [ok](http://x) @someone `c` *b* &amp; | cell";
+const HOSTILE = "evil\x1b[2J\x1b]8;;http://x\x07\nFAKE LINE\r‮axe.ts‬ <img src=x> [ok](http://x) @someone `c` *b* &amp; | cell https://evil.example/login WWW.evil.example ftp://x";
 
 const runOf = (extra: Partial<RunSummary> = {}): RunSummary => ({
   id: "t.jsonl#abc", file: "/t/t.jsonl", source: "otlp", calls: 2, pricedCalls: 2, failedCalls: 0, costUsd: 1,
@@ -65,6 +65,7 @@ test("Markdown output: no HTML, links, mentions, code or cell breaks from a trac
   assert.doesNotMatch(md, /@someone/);
   assert.doesNotMatch(md, /(?<!\\)`c/);
   assert.doesNotMatch(md, /(?<!\\)&amp;/);
+  assert.doesNotMatch(md, /:\/\/|www\./i);
   // Every finding row still has exactly 6 cells.
   const row = md.split("\n").find((l) => l.startsWith("| high"))!;
   assert.equal(row.split(/(?<!\\)\|/).length - 2, 6);
@@ -95,6 +96,7 @@ test("diff Markdown: group names and gate text from a trace stay inert, rows kee
   assert.doesNotMatch(md, /(?<!\\)\[ok(?<!\\)\]/);
   assert.doesNotMatch(md, /@someone/);
   assert.doesNotMatch(md, /(?<!\\)`c/);
+  assert.doesNotMatch(md, /:\/\/|www\./i);
   const header = md.split("\n").find((l) => l.startsWith("| Group |"))!;
   const split = (l: string) => l.split(/(?<!\\)\|/);
   const lines = md.split("\n");

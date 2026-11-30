@@ -30,7 +30,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import type { ModelCall, Run, Tokens, ToolCall, Turn } from "../model.js";
 import { emptyTokens } from "../model.js";
-import { resolveProvider } from "../pricing.js";
+import { LOCAL_PROVIDERS, resolveProvider } from "../pricing.js";
 import { classifyTool, contentKey, estimateTokens, stableKey } from "../tools.js";
 
 interface Line {
@@ -50,9 +50,6 @@ export function looksLikeCodex(head: string): boolean {
   return /"cli_version":"[^"]+"/.test(firstLine);
 }
 
-/** Codex's own provider ids for local models: never priced as a vendor's. */
-const LOCAL_PROVIDERS = new Set(["ollama", "lmstudio", "oss"]);
-
 export function readCodex(file: string): Run[] {
   const lines: Line[] = [];
   let bad = 0;
@@ -68,6 +65,10 @@ export function readCodex(file: string): Run[] {
   if (!meta) return [];
   const threadId = str(meta.id) ?? basename(file, ".jsonl");
   const providerId = str(meta.model_provider);
+  // Codex's ids for a model run locally: the call keeps that provider (never relabeled from the model name), so it isn't priced.
+  const local = !!providerId && LOCAL_PROVIDERS.has(providerId);
+  // Seen on 0.172.0. A file without any (older versions, unverified) still counts its turns, unpriced.
+  const hasUsageRecords = lines.some((l) => l.type === "token_usage_record");
 
   const modelOfTurn = new Map<string, string>();
   for (const l of lines) {
@@ -86,16 +87,21 @@ export function readCodex(file: string): Run[] {
   let currentTurn: string | undefined;
   let failed = 0;
   let interrupted = 0;
+  let callsThisTurn = 0;
 
   const addCall = (id: string, ts: string | undefined, turnId: string | undefined, tokens: Tokens | null, isFailed = false) => {
     const model = turnId ? modelOfTurn.get(turnId) : undefined;
-    const local = providerId && LOCAL_PROVIDERS.has(providerId);
-    const prov = resolveProvider({ model, reported: local ? providerId : undefined });
+    const prov = local ? { provider: providerId!.toLowerCase(), source: "reported" as const, reported: undefined } : resolveProvider({ model });
     const call: ModelCall = { id, ts, model, provider: prov.provider, providerSource: prov.source, tokens, failed: isFailed || undefined };
     if (prov.reported) call.reportedProvider = prov.reported;
     turns.push({ index: turns.length, humanInputBefore: humanPending || undefined, call, tools: pendingTools });
     humanPending = false;
     pendingTools = [];
+    callsThisTurn++;
+  };
+  /** Without usage records, a turn that ended is one call of unknown usage. */
+  const endTurn = (turnId: string | undefined, ts: string | undefined) => {
+    if (!hasUsageRecords && callsThisTurn === 0) addCall(`${turnId ?? threadId}:nousage`, ts, turnId, null);
   };
 
   for (const l of lines) {
@@ -104,6 +110,7 @@ export function readCodex(file: string): Run[] {
     switch (kind) {
       case "event_msg/task_started":
         currentTurn = str(p.turn_id);
+        callsThisTurn = 0;
         break;
       case "response_item/message":
         if (p.role === "user" && provenances(p).includes("user")) humanPending = true;
@@ -143,18 +150,24 @@ export function readCodex(file: string): Run[] {
         if (p.error && typeof p.error === "object") {
           failed++;
           addCall(`${str(p.turn_id) ?? currentTurn ?? threadId}:failed`, l.timestamp, str(p.turn_id) ?? currentTurn, null, true);
-        }
+        } else endTurn(str(p.turn_id) ?? currentTurn, l.timestamp);
         break;
       case "event_msg/turn_aborted":
         interrupted++;
+        endTurn(str(p.turn_id) ?? currentTurn, l.timestamp);
         break;
     }
   }
 
   const notes: string[] = [];
   const noUsage = turns.filter((t) => !t.call.tokens && !t.call.failed).length;
-  if (noUsage) notes.push(`${noUsage} of ${turns.length} model call(s) have no usage data (not priced)`);
-  if (failed) notes.push(`${failed} of ${turns.length} model call(s) failed with an API error (not priced)`);
+  if (!hasUsageRecords && noUsage)
+    notes.push(`no per-call usage records (Codex CLI ${str(meta.cli_version) ?? "?"}): ${noUsage} turn(s) counted, not priced`);
+  else if (noUsage) notes.push(`${noUsage} of ${turns.length} model call(s) have no usage data (not priced)`);
+  const noModel = turns.filter((t) => t.call.tokens && !t.call.model).length;
+  if (noModel) notes.push(`${noModel} model call(s) have no model (no turn_context for their turn): not priced`);
+  if (local) notes.push(`model run locally (${providerId}): not priced`);
+  if (failed) notes.push(`${failed} of ${turns.length} model call(s) failed: the turn ended with an error and no usage record (not priced)`);
   if (interrupted) notes.push(`${interrupted} turn(s) interrupted: a call in flight at that moment isn't in the log, and may have been billed`);
   if (bad) notes.push(`${bad} unparseable line(s) skipped`);
 

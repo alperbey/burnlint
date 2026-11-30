@@ -142,3 +142,51 @@ test("codex: outcomes name the session by its root thread id, sub-agent included
   const e = r.runs.filter((x) => x.session === THREADS.e.id);
   assert.ok(Math.abs(r.outcomes!.costUsd - [...e, r.runs.find((x) => x.id === THREADS.b.id)!].reduce((s, x) => s + x.costUsd, 0)) < 1e-12);
 });
+
+const env = (type: string, payload: object) => ({ timestamp: "2026-11-28T14:48:02.000Z", type, payload });
+const usage = { input_tokens: 10_000, cached_input_tokens: 4_000, output_tokens: 100 };
+
+test("codex: a file with no usage records still counts its turns, unpriced, and says why", () => {
+  const f = tmpFile("old.jsonl", jsonl([
+    env("session_meta", { session_id: "s", id: "s", cwd: "/w", cli_version: "0.9.0", model_provider: "openai" }),
+    env("event_msg", { type: "task_started", turn_id: "t1" }),
+    env("turn_context", { turn_id: "t1", model: "gpt-5.4-mini" }),
+    env("event_msg", { type: "token_count", info: { last_token_usage: usage } }),
+    env("event_msg", { type: "task_complete", turn_id: "t1" }),
+    env("event_msg", { type: "task_started", turn_id: "t2" }),
+    env("event_msg", { type: "turn_aborted", turn_id: "t2" }),
+  ]));
+  const run = readCodex(f)[0]!;
+  assert.deepEqual(run.turns.map((t) => [t.call.id, t.call.tokens]), [["t1:nousage", null], ["t2:nousage", null]]);
+  assert.ok(run.notes.some((n) => /no per-call usage records \(Codex CLI 0\.9\.0\): 2 turn\(s\) counted, not priced/.test(n)));
+  const r = audit([f], { rules: false });
+  assert.equal(r.excludedRuns.unpriced, 1);
+  assert.equal(r.totalCostUsd, 0);
+});
+
+test("codex: a model run locally is never priced at a vendor's rates", () => {
+  const f = tmpFile("local.jsonl", jsonl([
+    env("session_meta", { session_id: "s", id: "s", cwd: "/w", cli_version: "0.172.0", model_provider: "ollama" }),
+    env("event_msg", { type: "task_started", turn_id: "t1" }),
+    env("turn_context", { turn_id: "t1", model: "mistral-small" }),
+    env("token_usage_record", { turn_id: "t1", response_id: "r1", usage }),
+  ]));
+  assert.ok(new PriceTable().lookup("mistral-small"), "the name alone has a vendor price");
+  const r = audit([f], { rules: false });
+  const s = r.runs[0]!;
+  assert.equal(s.pricedCalls, 0);
+  assert.deepEqual(s.unpricedModels, []);
+  assert.equal(r.excludedRuns.unpriced, 1);
+  assert.ok(readCodex(f)[0]!.notes.some((n) => /run locally \(ollama\): not priced/.test(n)));
+});
+
+test("codex: usage with no turn_context is noted, not passed off as missing usage", () => {
+  const f = tmpFile("nomodel.jsonl", jsonl([
+    env("session_meta", { session_id: "s", id: "s", cwd: "/w", cli_version: "0.172.0", model_provider: "openai" }),
+    env("event_msg", { type: "task_started", turn_id: "t1" }),
+    env("token_usage_record", { turn_id: "t1", response_id: "r1", usage }),
+  ]));
+  const run = readCodex(f)[0]!;
+  assert.ok(run.notes.some((n) => /1 model call\(s\) have no model/.test(n)));
+  assert.ok(!run.notes.some((n) => /no usage data/.test(n)));
+});
