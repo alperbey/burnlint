@@ -123,7 +123,7 @@ Next, in order:
 These are what let trade-off levers (model choice, context size) be advised.
 
 Later, unordered:
-- `diff`: findings added/removed. (Done 2026-11-30, unreleased: Markdown output `-f md`; the GitHub Action, tested locally with a fake `gh`, not yet run on GitHub.)
+- `diff`: findings added/removed. (Done 2026-11-30, unreleased: Markdown output `-f md`; the GitHub Action, tested locally with a fake `gh` and on GitHub in `.github/workflows/ci.yml` (PR #1, 2026-11-30: the bot posted one comment and the second run edited it; job runs the local build via BURNLINT_CLI, so the npm path waits for 0.5.0).)
 - Capture gaps: a lost automatic cache on OpenAI/Gemini (they report cache reads but no writes, so `cache-thrash` never fires there; seen on a real capture, `openai-agents-explain.jsonl` prefix run: 0 reads, +22-45% cost, no finding); caching off on a volatile prefix reports nothing; failed legacy `ai.*` runs aren't recognized as model calls; an attempt hidden inside an SDK retry is invisible in the trace (don't flag warm starts as retries).
 - Rules, only once a real trace shows money there: `oversized-tool-result`, `retry-loop`, `context-growth`. `model-overkill` after outcomes (counterfactual, needs careful wording).
 - More dialect mappers, each from a real capture: Claude Code OTel spans (`claude_code.*`, needs CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1; tool inputs need OTEL_LOG_TOOL_DETAILS=1), Codex CLI OTel, Gemini CLI (`gemini_cli.*`, `outfile` setting), Qwen Code (`qwen-code.*`).

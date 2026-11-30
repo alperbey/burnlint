@@ -167,3 +167,9 @@ For a pull request comment: heading (says when a gate failed or can't decide), a
 - Inputs reach the script as environment variables only; a test checks that the `run:` line has no `${{ }}` and that every input is passed.
 - The `version` default must be a release that has `-f md` (0.5.0 or later): a test keeps it equal to package.json, so bumping the version for release fixes it.
 - Tested with bash against the built CLI, a fake `gh` that records calls, and GitHub's environment files (new comment on a failed gate, update of an existing one, nothing outside a pull request, refused run). Not yet run on GitHub itself.
+
+## 2026-11-30: the action on GitHub, CI, Codex in the default audit
+
+- `.github/workflows/ci.yml`: `npm test` on Node 20, then the action from the checkout (`uses: ./`, `BURNLINT_CLI` set on the step reaches the composite step's environment) run twice on the fixtures. On draft PR #1 the `github-actions[bot]` token with `pull-requests: write` posted one comment and the second run edited it (created 09:51:43Z, updated 09:51:44Z); the check step counts comments starting with the marker (1). The Markdown escapes (`gen\_ai`, `p\<0.05`) render as intended.
+- The first CI run failed: Node 20's `node --test` doesn't expand a glob. `scripts/test.mjs` lists the test files.
+- `audit` with no path now reads `~/.codex/sessions` (or `$CODEX_HOME/sessions`, Codex's default home) as well as `~/.claude/projects`, whichever exist; exit 2 when neither does.
