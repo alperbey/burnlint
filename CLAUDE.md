@@ -11,7 +11,7 @@ burnlint supports P&L decisions about agents. Primary users are people building 
 - `npm install`
 - `npm test` builds (tsc) and runs node:test on `dist/test/*.test.js`
 - `node dist/cli.js audit <paths>` (no path = `~/.claude/projects`; `-v` for each occurrence, `--runs-per-month <n>` for a monthly projection, `--outcomes <file>` for success and cost per successful run, `-f json|md`)
-- `node dist/cli.js diff <base> <head>` (cost per run before/after, grouped; `--group-by <label>`, `--fail-above <pct>`, `--outcomes <file>`, `--fail-success-drop <points>`, `-f json`)
+- `node dist/cli.js diff <base> <head>` (cost per run before/after, grouped; `--group-by <label>`, `--fail-above <pct>`, `--outcomes <file>`, `--fail-success-drop <points>`, `-f json|md`)
 - `node dist/cli.js record -o run.jsonl` (OTLP/HTTP receiver, protobuf or JSON, on 127.0.0.1:4318, Ctrl-C to stop)
 - `npm run update-prices` refreshes `src/pricing/prices.json` from LiteLLM
 
@@ -122,7 +122,7 @@ Next, in order:
 These are what let trade-off levers (model choice, context size) be advised.
 
 Later, unordered:
-- `diff`: findings added/removed; Markdown output; a GitHub Action.
+- `diff`: findings added/removed; a GitHub Action. (Markdown output done 2026-11-30, `-f md`: verdict table, gate decisions, per-group table folded.)
 - Capture gaps: a lost automatic cache on OpenAI/Gemini (they report cache reads but no writes, so `cache-thrash` never fires there; seen on a real capture, `openai-agents-explain.jsonl` prefix run: 0 reads, +22-45% cost, no finding); caching off on a volatile prefix reports nothing; failed legacy `ai.*` runs aren't recognized as model calls; an attempt hidden inside an SDK retry is invisible in the trace (don't flag warm starts as retries).
 - Rules, only once a real trace shows money there: `oversized-tool-result`, `retry-loop`, `context-growth`. `model-overkill` after outcomes (counterfactual, needs careful wording).
 - More dialect mappers, each from a real capture: Claude Code OTel spans (`claude_code.*`, needs CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1; tool inputs need OTEL_LOG_TOOL_DETAILS=1), Codex CLI OTel, Gemini CLI (`gemini_cli.*`, `outfile` setting), Qwen Code (`qwen-code.*`).

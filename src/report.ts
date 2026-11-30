@@ -440,14 +440,7 @@ export function renderDiffTable(result: DiffResult, opts: TableOptions = {}): st
       const each = (x: number | null) => (x == null ? "no passes" : usd(x));
       const lead = `  per success   ${each(cps.baseUsd)} → ${each(cps.headUsd)}   `;
       hanging(lead, costPerSuccessLine(r), opts.width).forEach((l, i) => out.push(i ? l : lead + c(ccolor, l.slice(lead.length))));
-      const spend =
-        cps.baseSpendPerRunUsd != null && cps.headSpendPerRunUsd != null
-          ? `${usd(cps.baseSpendPerRunUsd)} → ${usd(cps.headSpendPerRunUsd)}${cps.baseSpendPerRunUsd > 0 ? ` (${signedPct(cps.headSpendPerRunUsd / cps.baseSpendPerRunUsd - 1)})` : ""}`
-          : "?";
-      const rates = s.baseRate != null && s.headRate != null ? `${pct(s.baseRate)} → ${pct(s.headRate)}` : "?";
-      const note = [`= spend per run with an outcome ${spend} ÷ success ${rates}`, "failed runs' spend included"];
-      if (cps.lowerBound) note.push("lower bound: some runs have calls whose spend is unknown (failed, or without a price or usage)");
-      out.push(...hanging(" ".repeat(16), note.join(" · "), opts.width).map(dim));
+      out.push(...hanging(" ".repeat(16), cpsBreakdown(s).join(" · "), opts.width).map(dim));
     }
   }
   out.push("");
@@ -502,6 +495,138 @@ export function renderDiffTable(result: DiffResult, opts: TableOptions = {}): st
     out.push("");
   }
   out.push(...hanging("", `Costs are estimates. Prices: ${r.prices.source}, retrieved ${r.prices.retrieved}.`, opts.width).map(dim));
+  return out.join("\n");
+}
+
+/** Cost per success split into its two parts, and what it includes. */
+function cpsBreakdown(s: NonNullable<DiffResult["success"]>): string[] {
+  const cps = s.costPerSuccess;
+  const spend =
+    cps.baseSpendPerRunUsd != null && cps.headSpendPerRunUsd != null
+      ? `${usd(cps.baseSpendPerRunUsd)} → ${usd(cps.headSpendPerRunUsd)}${cps.baseSpendPerRunUsd > 0 ? ` (${signedPct(cps.headSpendPerRunUsd / cps.baseSpendPerRunUsd - 1)})` : ""}`
+      : "?";
+  const rates = s.baseRate != null && s.headRate != null ? `${pct(s.baseRate)} → ${pct(s.headRate)}` : "?";
+  const note = [`= spend per run with an outcome ${spend} ÷ success ${rates}`, "failed runs' spend included"];
+  if (cps.lowerBound) note.push("lower bound: some runs have calls whose spend is unknown (failed, or without a price or usage)");
+  return note;
+}
+
+/** What a gate decided: "failed" exits 1, "can't decide" exits 2. */
+export interface GateResult {
+  status: "failed" | "can't decide" | "passed with a warning" | "passed";
+  /** One line, as stderr prints it after "burnlint: ". */
+  text: string;
+}
+
+/**
+ * For a pull request comment: the verdicts and gates first, the per-group
+ * table and notes folded away. Everything from a trace or the command line
+ * (group names, paths, models) is escaped.
+ */
+export function renderDiffMarkdown(result: DiffResult, gates: GateResult[] = []): string {
+  const r = plainDeep(result);
+  const out: string[] = [];
+  const failed = gates.some((g) => g.status === "failed");
+  const undecided = gates.some((g) => g.status === "can't decide");
+  out.push(`### burnlint diff${failed ? ": gate failed" : undecided ? ": gate can't decide" : ""}`);
+  out.push("");
+  const side = (name: "base" | "head") => {
+    const s = r[name];
+    return `${name} ${plural(s.counted, "run")}${s.excluded ? ` (${s.excluded} not counted: no priced call)` : ""}`;
+  };
+  out.push(escapeMd(`${r.groupBy ? `Grouped by ${r.groupBy}` : "All runs in one group"} · ${side("base")} · ${side("head")}`));
+  out.push("");
+
+  const o = r.overall;
+  const s = r.success;
+  const bold = (v: Verdict | undefined, line: string) => {
+    const t = escapeMd(line);
+    return v === "higher" || v === "lower" ? `**${t}**` : t;
+  };
+  out.push("| | base | head | verdict |");
+  out.push("|---|--:|--:|---|");
+  if (o) out.push(`| Cost per run | ${usd(o.baseUsd)} | ${usd(o.headUsd)} | ${bold(o.verdict, verdictLine(r))} |`);
+  else out.push(`| Cost per run | | | ${escapeMd(verdictLine(r))} |`);
+  if (s) {
+    const rate = (x: number | null) => (x == null ? "?" : pct(x));
+    out.push(`| Success | ${rate(s.baseRate)} (${s.base.passed}/${s.base.known}) | ${rate(s.headRate)} (${s.head.passed}/${s.head.known}) | ${bold(s.verdict, successVerdictLine(r))} |`);
+    const cps = s.costPerSuccess;
+    if (cps.baseUsd != null || cps.headUsd != null) {
+      const each = (x: number | null) => (x == null ? "no passes" : usd(x));
+      out.push(`| Cost per success | ${each(cps.baseUsd)} | ${each(cps.headUsd)} | ${bold(cps.verdict, costPerSuccessLine(r))} |`);
+    }
+  }
+  out.push("");
+  const sub: string[] = [];
+  if (o) {
+    if (r.groups.length > 1) sub.push("at base's mix of groups");
+    if (o.verdict !== "can't tell" && o.verdict !== "too few runs" && o.noise != null) sub.push(`run-to-run noise here: about ±${(o.noise * 100).toFixed(0)}%`);
+    sub.push(o.method === "exact" ? `exact test over ${int(o.permutations)} relabelings` : `test over ${int(o.permutations)} sampled relabelings`);
+  }
+  if (s && (s.costPerSuccess.baseUsd != null || s.costPerSuccess.headUsd != null)) sub.push(`cost per success ${cpsBreakdown(s).join(", ")}`);
+  if (sub.length) {
+    out.push(`<sub>${sub.map(escapeMd).join(" · ")}</sub>`);
+    out.push("");
+  }
+
+  if (gates.length) {
+    for (const g of gates) out.push(`- **${g.status === "failed" ? "Failed" : g.status === "can't decide" ? "Can't decide" : g.status === "passed" ? "Passed" : "Passed, with a warning"}:** ${escapeMd(g.text)}`);
+    out.push("");
+  }
+
+  const successOnly = (r.success?.groups ?? []).filter((g) => !r.groups.some((c) => c.name === g.name));
+  if (r.groups.length || successOnly.length) {
+    const succ = new Map((r.success?.groups ?? []).map((g) => [g.name, g]));
+    out.push(`<details><summary>Per group</summary>`);
+    out.push("");
+    out.push(`| Group | Side | Runs | Mean | Median | Min | Max | Calls | Prompt tok | Output tok | Cache |${r.success ? " Passed |" : ""} Change |`);
+    out.push(`|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|${r.success ? "--:|" : ""}--:|`);
+    for (const g of r.groups) {
+      for (const [name, x] of [["base", g.base], ["head", g.head]] as const) {
+        const cells = [
+          name === "base" ? escapeMd(g.name) : "",
+          name,
+          String(x.runs),
+          usd(x.meanUsd),
+          usd(x.medianUsd),
+          usd(x.minUsd),
+          usd(x.maxUsd),
+          x.calls.toFixed(1),
+          int(Math.round(x.promptTokens)),
+          int(Math.round(x.outputTokens)),
+          x.cacheShare == null ? "?" : `${(x.cacheShare * 100).toFixed(0)}%`,
+          ...(r.success ? [escapeMd(passedCell(succ.get(g.name)?.[name]))] : []),
+          name === "head" ? signedPct(g.change) : "",
+        ];
+        out.push(`| ${cells.join(" | ")} |`);
+      }
+    }
+    for (const g of successOnly)
+      for (const name of ["base", "head"] as const)
+        out.push(`| ${[name === "base" ? escapeMd(g.name) : "", name, String(g[name].runs), ...Array<string>(8).fill("–"), escapeMd(passedCell(g[name])), ""].join(" | ")} |`);
+    out.push("");
+    out.push(
+      `<sub>${escapeMd(
+        "Per run means; cache = cache reads as a share of prompt tokens" +
+          (r.success ? "; passed = passes of runs with an outcome" : "") +
+          (successOnly.length ? "; – = no priced run on one side, cost not compared" : ""),
+      )}</sub>`,
+    );
+    out.push("");
+    out.push("</details>");
+    out.push("");
+  }
+
+  const notes = diffNotes(r);
+  if (notes.length) {
+    out.push("<details><summary>Notes</summary>");
+    out.push("");
+    for (const n of notes) out.push(`- ${escapeMd(n)}`);
+    out.push("");
+    out.push("</details>");
+    out.push("");
+  }
+  out.push(`<sub>Costs are estimates. Prices: ${escapeMd(r.prices.source)}, retrieved ${escapeMd(r.prices.retrieved)}.</sub>`);
   return out.join("\n");
 }
 

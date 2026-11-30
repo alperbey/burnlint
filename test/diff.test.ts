@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { audit, type RunSummary } from "../src/audit.js";
 import { compare, gate, GroupKeyError } from "../src/diff.js";
 import { readOtlp } from "../src/adapters/otlp.js";
-import { renderDiffTable, verdictLine } from "../src/report.js";
+import { renderDiffMarkdown, renderDiffTable, verdictLine } from "../src/report.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fixture = (name: string) => join(root, "fixtures", name);
@@ -215,11 +215,43 @@ test("diff refuses what it can't use", () => {
   assert.equal(run("diff", f, "/nope").status, 2);
   assert.equal(run("diff", f, f, "--group-by", "bench.tsak").status, 2);
   assert.equal(run("diff", f, f, "--fail-above", "ten").status, 2);
-  assert.equal(run("diff", f, f, "-f", "md").status, 2);
+  assert.equal(run("diff", f, f, "-f", "xml").status, 2);
   assert.equal(run("diff", f, f, "--rule", "cache-thrash").status, 2);
   assert.equal(run("audit", f, "--fail-above", "10").status, 2);
   // Priced runs on both sides but no group in common: nothing was compared.
   assert.equal(run("diff", fixture("ai-sdk-v7-nocache.jsonl"), fixture("ai-sdk-v7-prefix.jsonl")).status, 2);
   // Same runs on both sides: nothing rose, so the gate passes.
   assert.equal(run("diff", f, f, "--fail-above", "0").status, 0);
+});
+
+test("diff -f md: verdict table, the gates' decisions, per-group table folded; exit code and stderr as for the table", () => {
+  const base = fixture("ai-sdk-v7-semconv.jsonl");
+  const head = fixture("ai-sdk-v7-prefix.jsonl");
+  const table = run("diff", base, head, "--group-by", "bench.task", "--fail-above", "10");
+  const md = run("diff", base, head, "--group-by", "bench.task", "--fail-above", "10", "-f", "md");
+  assert.equal(md.status, table.status);
+  assert.equal(md.stderr, table.stderr);
+  const out = md.stdout;
+  assert.match(out, /^### burnlint diff\n/);
+  assert.match(out, /^\| Cost per run \| \$[\d.]+ \| \$[\d.]+ \| .+ \|$/m);
+  assert.doesNotMatch(out, /\| Success \|/);
+  assert.match(out, /<details><summary>Per group<\/summary>/);
+  // Every per-group row has as many cells as the header.
+  const rows = out.split("\n").filter((l) => /^\| (explain|review|principle|) +\| (base|head) \|/.test(l));
+  assert.ok(rows.length >= 2);
+  const header = out.split("\n").find((l) => l.startsWith("| Group |"))!;
+  for (const row of rows) assert.equal(row.split("|").length, header.split("|").length, row);
+  // A gate that passes is reported in the comment, not on stderr.
+  assert.match(out, /^- \*\*(Passed|Passed, with a warning|Failed|Can't decide):\*\* .*--fail-above|cost per run/m);
+});
+
+test("diff markdown: the heading says when a gate failed; clear verdicts are bold", () => {
+  const base = [1, 1.02, 0.98, 1.01, 0.99].map((c) => runOf(c, { task: "a" }));
+  const head = [1.5, 1.52, 1.48, 1.51, 1.49].map((c) => runOf(c, { task: "a" }));
+  const r = compare(base, head, { groupBy: "task", test: "rise" });
+  const md = renderDiffMarkdown(r, [{ status: "failed", text: "cost per run rose 50.0%, above 10% (one-sided p=0.0040)" }]);
+  assert.match(md, /^### burnlint diff: gate failed$/m);
+  assert.match(md, /\| \*\*higher, \+50% \(one-sided p=0\.00\d+\)\*\* \|$/m);
+  assert.match(md, /^- \*\*Failed:\*\* cost per run rose 50\.0%, above 10%/m);
+  assert.doesNotMatch(renderDiffMarkdown(r), /^- /m);
 });

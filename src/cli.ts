@@ -8,7 +8,7 @@ import { outcomeId, OutcomesError, readOutcomes, type Outcomes } from "./outcome
 import type { Severity } from "./model.js";
 import { PriceTable, type Price } from "./pricing.js";
 import { DEFAULT_PORT, defaultRecordFile, startRecorder } from "./record.js";
-import { renderDiffJson, renderDiffTable, renderJson, renderMarkdown, renderTable, successVerdictLine, verdictLine } from "./report.js";
+import { renderDiffJson, renderDiffMarkdown, renderDiffTable, renderJson, renderMarkdown, renderTable, successVerdictLine, verdictLine, type GateResult } from "./report.js";
 import { defaultConfig, rules } from "./rules/index.js";
 import { plainText } from "./text.js";
 
@@ -64,7 +64,8 @@ Diff:
                                  shows a drop, one of 5 shows 5/5 -> 1/5; groups add up (2 x 3
                                  runs show 6/6 -> 1/6). Grouping by input (a label per input,
                                  --group-by) makes each input count on its own.
-  -f, --format <table|json>      Output format (default: table)
+  -f, --format <table|json|md>   Output format (default: table); md is for a pull request comment
+                                 and includes what each gate decided
       --prices <file.json>       Price overrides, as for audit
 
 Record:
@@ -194,8 +195,8 @@ function runDiff(
       return 2;
     }
   }
-  if (!["table", "json"].includes(values.format)) {
-    err(`--format must be table or json for diff, got "${values.format}"`);
+  if (!["table", "json", "md"].includes(values.format)) {
+    err(`--format must be table, json or md for diff, got "${values.format}"`);
     return 2;
   }
   const raw = values["fail-above"];
@@ -245,7 +246,9 @@ function runDiff(
     err(noMatch(outcomes, []));
     return 2;
   }
+  const gates = gateResults(result, failAbove, failDrop);
   if (values.format === "json") process.stdout.write(renderDiffJson(result) + "\n");
+  else if (values.format === "md") process.stdout.write(renderDiffMarkdown(result, gates) + "\n");
   else
     process.stdout.write(
       renderDiffTable(result, {
@@ -253,55 +256,70 @@ function runDiff(
         width: process.stdout.isTTY ? process.stdout.columns : undefined,
       }) + "\n",
     );
-
+  for (const g of gates) if (g.status !== "passed") err(`burnlint: ${g.text}`);
   // Both gates report; a clear failure of either wins over the other's "can't decide".
-  const codes: number[] = [];
+  const codes = gates.map((g) => (g.status === "failed" ? 1 : g.status === "can't decide" ? 2 : 0));
+  if (codes.includes(1)) return 1;
+  if (codes.includes(2)) return 2;
+  return 0;
+}
+
+/**
+ * What each gate decided, in the words stderr prints (after "burnlint: ").
+ * "passed" lines are for Markdown only; the terminal stays quiet on a pass.
+ */
+function gateResults(result: DiffResult, failAbove: number | undefined, failDrop: number | undefined): GateResult[] {
+  const out: GateResult[] = [];
   // No cost to compare is exit 2, but success may still be compared (a head
   // whose runs all failed before a priced call is the clearest drop of all).
   const notCompared = result.success ? "cost per run not compared" : "nothing to compare";
   const empty = (["base", "head"] as const).find((name) => !result[name].counted);
   if (empty) {
-    err(`burnlint: no priced runs in ${empty} (${result[empty].paths.join(", ")}); ${notCompared}`);
-    codes.push(2);
+    out.push({ status: "can't decide", text: `no priced runs in ${empty} (${result[empty].paths.join(", ")}); ${notCompared}` });
   } else if (!result.overall) {
-    err(`burnlint: no group has priced runs on both sides; ${notCompared}`);
-    codes.push(2);
+    out.push({ status: "can't decide", text: `no group has priced runs on both sides; ${notCompared}` });
   } else if (failAbove !== undefined) {
     const g = gate(result, failAbove);
-    const ch = result.overall?.change;
+    const ch = result.overall.change;
     const rose = ch == null ? "" : `${(ch * 100).toFixed(1)}%`;
-    if (g === "can't tell") {
-      err(`burnlint: --fail-above ${failAbove}%: can't decide, ${verdictLine(result)}`);
-      codes.push(2);
-    } else if (g === "fail") {
-      err(`burnlint: cost per run rose ${rose}, above ${failAbove}% (one-sided p=${result.overall!.pHigher.toPrecision(2)})`);
-      codes.push(1);
-    } else if (g === "unclear") err(`burnlint: cost per run rose ${rose}, above ${failAbove}%, but not enough runs to tell it from noise; passing`);
+    if (g === "can't tell") out.push({ status: "can't decide", text: `--fail-above ${failAbove}%: can't decide, ${verdictLine(result)}` });
+    else if (g === "fail")
+      out.push({ status: "failed", text: `cost per run rose ${rose}, above ${failAbove}% (one-sided p=${result.overall.pHigher.toPrecision(2)})` });
+    else if (g === "unclear")
+      out.push({ status: "passed with a warning", text: `cost per run rose ${rose}, above ${failAbove}%, but not enough runs to tell it from noise; passing` });
+    else out.push({ status: "passed", text: `--fail-above ${failAbove}%: cost per run ${ch == null ? "?" : signedPctText(ch)}` });
   }
   if (failDrop !== undefined) {
     const s = result.success!;
     const g = successGate(result, failDrop);
     const fell = s.change == null ? "" : `${(-s.change * 100).toFixed(1)} points`;
     const counts = `${s.base.passed}/${s.base.known} -> ${s.head.passed}/${s.head.known} passed`;
-    if (g === "can't tell") {
-      err(`burnlint: --fail-success-drop ${failDrop}: can't decide, ${successVerdictLine(result)}`);
-      codes.push(2);
-    } else if (g === "fail") {
-      err(`burnlint: success fell ${fell} (${counts}), more than ${failDrop} points (one-sided p=${s.pDrop.toPrecision(2)})`);
-      codes.push(1);
-    } else if (g === "too few runs")
-      err(`burnlint: success fell ${fell} (${counts}), more than ${failDrop} points, but no drop these runs could show would be clear; passing. Run more per group, or group by input`);
+    if (g === "can't tell") out.push({ status: "can't decide", text: `--fail-success-drop ${failDrop}: can't decide, ${successVerdictLine(result)}` });
+    else if (g === "fail")
+      out.push({ status: "failed", text: `success fell ${fell} (${counts}), more than ${failDrop} points (one-sided p=${s.pDrop.toPrecision(2)})` });
+    else if (g === "too few runs")
+      out.push({
+        status: "passed with a warning",
+        text: `success fell ${fell} (${counts}), more than ${failDrop} points, but no drop these runs could show would be clear; passing. Run more per group, or group by input`,
+      });
     else if (g === "unclear")
-      err(`burnlint: success fell ${fell} (${counts}), more than ${failDrop} points, but not clearly beyond chance (one-sided p=${s.pDrop.toPrecision(2)}); passing`);
+      out.push({
+        status: "passed with a warning",
+        text: `success fell ${fell} (${counts}), more than ${failDrop} points, but not clearly beyond chance (one-sided p=${s.pDrop.toPrecision(2)}); passing`,
+      });
+    else out.push({ status: "passed", text: `--fail-success-drop ${failDrop}: ${counts}` });
   } else if (result.success && (result.success.change ?? 0) < 0) {
     // A green cost gate shouldn't be silent about fewer passes.
     const x = result.success;
-    err(`burnlint: head passed less often (${x.base.passed}/${x.base.known} -> ${x.head.passed}/${x.head.known}); success: ${successVerdictLine(result)}`);
+    out.push({
+      status: "passed with a warning",
+      text: `head passed less often (${x.base.passed}/${x.base.known} -> ${x.head.passed}/${x.head.known}); success: ${successVerdictLine(result)}`,
+    });
   }
-  if (codes.includes(1)) return 1;
-  if (codes.includes(2)) return 2;
-  return 0;
+  return out;
 }
+
+const signedPctText = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 
 async function main(argv: string[]): Promise<number> {
   const { values, positionals, tokens } = parseArgs({

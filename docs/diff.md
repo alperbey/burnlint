@@ -70,6 +70,12 @@ Exits 1 when cost per run rose more than 15% and the runs show a rise clearly (o
 burnlint: cost per run rose 38.1%, above 15% (one-sided p=0.00013)
 ```
 
+For a pull request comment, add `-f md`: the verdicts as a table, what each gate decided (passes included), and the per-group table and notes folded into `<details>`. The exit code and the stderr lines stay the same.
+
+```
+burnlint diff base/ head/ --fail-above 15 -f md > comment.md
+```
+
 The gate tests for a rise, not for a rise above the threshold: with many runs, a measured 10.5% with a wide spread fails a 10% gate.
 
 How small a rise it sees depends on the runs. At our bench's noise, with 3 runs per task across 3 tasks, a +10% rise is caught 56% of the time, +15% 86%, +20% 98%. Use 5 or more runs per task for 10%.

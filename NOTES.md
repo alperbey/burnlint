@@ -155,3 +155,7 @@ Captured on 2026-11-28/29 with Codex CLI 0.172.0 on gpt-5.4-mini, API key throug
 - Fixture: `fixtures/codex/`, made by `scripts/redact-codex.mjs` (allowlist; arguments and outputs replaced by keyed filler of the same length, exec headers and `workdir` kept, home folder replaced).
 - Not done: the default `audit` path is still `~/.claude/projects` only (Codex needs `~/.codex/sessions` named). Older Codex versions without `token_usage_record` get no usage (only `token_count` events, not checked on a capture). Codex's OTel export is not read.
 - Open: whether the interrupted session f was billed a third request (compare the OpenAI usage page with f's start, 2026-11-29T10:26:47Z: 2 requests expected if not).
+
+## `diff -f md` (2026-11-30)
+
+For a pull request comment: heading (says when a gate failed or can't decide), a verdict table (cost per run, success, cost per success; clear verdicts bold), the method line and cost-per-success breakdown in small print, one line per gate (passes included, which stderr leaves out), then the per-group table and notes in `<details>`. Gate decisions now come from one function (`gateResults` in `cli.ts`) that both stderr and the Markdown read; stderr text and exit codes are unchanged (a test compares them between `-f md` and the table). Group names, paths and gate text are escaped like `audit -f md` (safety test with the hostile string).

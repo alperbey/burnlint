@@ -12,7 +12,7 @@ import { audit, collectFiles, type AuditResult, type RunSummary } from "../src/a
 import { compare, GroupKeyError } from "../src/diff.js";
 import type { Finding } from "../src/model.js";
 import { PriceTable } from "../src/pricing.js";
-import { renderDiffTable, renderMarkdown, renderTable } from "../src/report.js";
+import { renderDiffMarkdown, renderDiffTable, renderMarkdown, renderTable } from "../src/report.js";
 import { escapeMd, plainText } from "../src/text.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -82,6 +82,26 @@ test("diff table carries no control characters from group names or paths", () =>
   const r = (cost: number) => runOf({ costUsd: cost, labels: { "gen_ai.agent.name": HOSTILE } });
   const out = renderDiffTable(compare([r(1), r(1.1), r(0.9)], [r(1), r(1.2), r(1)]), { width: 100 });
   assert.doesNotMatch(out, CONTROL);
+});
+
+test("diff Markdown: group names and gate text from a trace stay inert, rows keep their cells", () => {
+  const r = (cost: number, pass: boolean) => runOf({ costUsd: cost, traceId: String(cost).replace(".", "").padStart(32, "0"), pass, labels: { "gen_ai.agent.name": HOSTILE } });
+  const base = [r(1, true), r(1.1, true), r(0.9, true)];
+  const head = [r(1.01, true), r(1.2, false), r(1.02, true)];
+  const outcomes = { file: HOSTILE, rows: new Map([...base, ...head].map((x) => [x.traceId!, x.pass!])) };
+  const md = renderDiffMarkdown(compare(base, head, { outcomes }), [{ status: "can't decide", text: HOSTILE }]);
+  assert.doesNotMatch(md, CONTROL);
+  assert.doesNotMatch(md, /(?<!\\)<img/);
+  assert.doesNotMatch(md, /(?<!\\)\[ok(?<!\\)\]/);
+  assert.doesNotMatch(md, /@someone/);
+  assert.doesNotMatch(md, /(?<!\\)`c/);
+  const header = md.split("\n").find((l) => l.startsWith("| Group |"))!;
+  const split = (l: string) => l.split(/(?<!\\)\|/);
+  const lines = md.split("\n");
+  const rows = lines.slice(lines.indexOf(header)).filter((l) => l.startsWith("| ") && ["base", "head"].includes(split(l)[2]?.trim() ?? ""));
+  assert.equal(rows.length, 2);
+  for (const l of rows) assert.equal(split(l).length, split(header).length, l);
+  assert.match(md, /<details><summary>Per group<\/summary>/);
 });
 
 test("names of Object's own properties are ordinary names", () => {
