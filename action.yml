@@ -1,0 +1,73 @@
+name: burnlint diff
+description: Compare agent cost per run, and success, before and after a change; gate it in CI and comment on the pull request.
+author: alperbey
+branding:
+  icon: trending-up
+  color: orange
+
+inputs:
+  base:
+    description: Trace file or folder of runs before the change.
+    required: true
+  head:
+    description: Trace file or folder of runs after the change, of the same tasks on the same inputs.
+    required: true
+  fail-above:
+    description: Fail when cost per run rose more than this many percent and the runs show a rise clearly (one-sided p < 0.05).
+    required: false
+    default: ""
+  outcomes:
+    description: Pass/fail per run, JSONL {"run", "pass"}, from your tests or evals. Adds success and cost per successful run.
+    required: false
+    default: ""
+  fail-success-drop:
+    description: Fail when the success rate fell more than this many percentage points and the runs show a drop clearly. Needs outcomes.
+    required: false
+    default: ""
+  group-by:
+    description: Run label to compare within, e.g. a task id set as a root-span attribute.
+    required: false
+    default: ""
+  prices:
+    description: Price overrides file (USD per 1M tokens).
+    required: false
+    default: ""
+  comment:
+    description: On a pull request, post the report as a comment, and update that comment on later runs.
+    required: false
+    default: "true"
+  version:
+    description: burnlint version to run from npm.
+    required: false
+    default: "0.4.0"
+  token:
+    description: Token for the pull request comment (needs pull-requests write).
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  exit-code:
+    description: burnlint's exit code. 0 no gate failed, 1 a gate failed, 2 nothing to compare or a gate can't decide.
+    value: ${{ steps.diff.outputs.exit-code }}
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.diff.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      # Inputs go through the environment, never into the script text.
+      run: bash "$GITHUB_ACTION_PATH/action/diff.sh"
+      env:
+        BURNLINT_BASE: ${{ inputs.base }}
+        BURNLINT_HEAD: ${{ inputs.head }}
+        BURNLINT_FAIL_ABOVE: ${{ inputs.fail-above }}
+        BURNLINT_OUTCOMES: ${{ inputs.outcomes }}
+        BURNLINT_FAIL_SUCCESS_DROP: ${{ inputs.fail-success-drop }}
+        BURNLINT_GROUP_BY: ${{ inputs.group-by }}
+        BURNLINT_PRICES: ${{ inputs.prices }}
+        BURNLINT_COMMENT: ${{ inputs.comment }}
+        BURNLINT_VERSION: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.token }}

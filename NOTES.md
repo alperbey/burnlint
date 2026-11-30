@@ -159,3 +159,11 @@ Captured on 2026-11-28/29 with Codex CLI 0.172.0 on gpt-5.4-mini, API key throug
 ## `diff -f md` (2026-11-30)
 
 For a pull request comment: heading (says when a gate failed or can't decide), a verdict table (cost per run, success, cost per success; clear verdicts bold), the method line and cost-per-success breakdown in small print, one line per gate (passes included, which stderr leaves out), then the per-group table and notes in `<details>`. Gate decisions now come from one function (`gateResults` in `cli.ts`) that both stderr and the Markdown read; stderr text and exit codes are unchanged (a test compares them between `-f md` and the table). Group names, paths and gate text are escaped like `audit -f md` (safety test with the hostile string).
+
+## GitHub Action (2026-11-30)
+
+`action.yml` at the repo root (composite) runs `action/diff.sh`: `burnlint diff -f md` from npm at the `version` input, the report appended to the job summary, one pull request comment found by its marker (`<!-- burnlint diff -->`) and updated on later runs, burnlint's exit code as the step's. A refused run (bad path, bad option) fails the step with the reason in the log and comments nothing. A comment that can't be posted (fork pull request, read-only token) is a warning, not a failure. Comments over 60,000 characters drop the folded tables (GitHub's limit is 65,536).
+
+- Inputs reach the script as environment variables only; a test checks that the `run:` line has no `${{ }}` and that every input is passed.
+- The `version` default must be a release that has `-f md` (0.5.0 or later): a test keeps it equal to package.json, so bumping the version for release fixes it.
+- Tested with bash against the built CLI, a fake `gh` that records calls, and GitHub's environment files (new comment on a failed gate, update of an existing one, nothing outside a pull request, refused run). Not yet run on GitHub itself.

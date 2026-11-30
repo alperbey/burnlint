@@ -76,6 +76,16 @@ For a pull request comment, add `-f md`: the verdicts as a table, what each gate
 burnlint diff base/ head/ --fail-above 15 -f md > comment.md
 ```
 
+In GitHub Actions, the action does this on every pull request: report in the job summary, one comment kept up to date, the job failed when a gate fails. See [GitHub Action](../README.md#github-action) in the README.
+
+```yaml
+- uses: alperbey/burnlint@v0.5.0
+  with:
+    base: traces/base
+    head: traces/head
+    fail-above: 15
+```
+
 The gate tests for a rise, not for a rise above the threshold: with many runs, a measured 10.5% with a wide spread fails a 10% gate.
 
 How small a rise it sees depends on the runs. At our bench's noise, with 3 runs per task across 3 tasks, a +10% rise is caught 56% of the time, +15% 86%, +20% 98%. Use 5 or more runs per task for 10%.

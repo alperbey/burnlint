@@ -44,6 +44,8 @@ npx burnlint diff base/ head/ --outcomes outcomes.jsonl  # ...and do they still 
 npx burnlint audit ~/.codex/sessions    # your Codex CLI history
 ```
 
+In GitHub Actions, `uses: alperbey/burnlint@v0.5.0` runs `diff` on a pull request and comments the result ([GitHub Action](#github-action)).
+
 ## Use it from your coding agent
 
 burnlint ships an agent skill, so Claude Code, Codex and other agents know when to run it and how to read its output. The skill runs the CLI with `npx burnlint`; nothing else is installed.
@@ -182,6 +184,35 @@ If any compared run has no outcome, both the success and the cost-per-success ve
 **Few runs can only show a collapse.** Pass/fail carries little information per run. In a single group of 3 runs, no drop is ever clear, not even 3/3 → 0/3. In one group of 5, 5/5 → 1/5 is; 5/5 → 2/5 isn't. Groups add up: 2 tasks × 3 runs show 6/6 → 1/6, 3 tasks × 5 runs show 15/15 → 10/15. These are for the CI gate (one-sided p < 0.05); without `--fail-success-drop`, the verdict is two-sided and needs a little more. The test is much stronger when each input is its own group (`--group-by` with an input id on the root span): it then works like a sign test. Five inputs that flip from pass to fail, with none flipping back, fail the gate (p = 1/32); without the gate, the verdict calls it clear from six.
 
 **CI.** `--fail-success-drop <points>` exits 1 when the success rate fell more than that many percentage points and the runs show a drop clearly (one-sided p < 0.05). A drop the runs can't show prints a warning and passes; a compared run with no outcome exits 2. The gate runs even when cost can't be compared (a head whose runs all failed before a priced call): a clear drop still exits 1. It is separate from `--fail-above`, which stays about cost; with both set, either can fail the build. Without the success gate, a drop in success is still written to stderr, so a green cost check doesn't hide it.
+
+### GitHub Action
+
+The action runs `burnlint diff` on a pull request, adds the report to the job summary, posts it as a comment (and updates that one comment on later pushes), and fails the job when a gate fails:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write   # for the comment
+jobs:
+  agent-cost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Run the same tasks on the same inputs before and after the change, saving traces:
+      # your harness with an OTLP file exporter, or under `npx burnlint record -o <file>`.
+      - run: ./run-agent-tasks.sh base traces/base && ./run-agent-tasks.sh head traces/head
+      - uses: alperbey/burnlint@v0.5.0
+        with:
+          base: traces/base
+          head: traces/head
+          fail-above: 15
+          group-by: task.id
+          # outcomes: outcomes.jsonl
+          # fail-success-drop: 10
+```
+
+Inputs: `base` and `head` (required), `fail-above`, `outcomes`, `fail-success-drop`, `group-by` and `prices` as for the CLI, `comment` (`true` by default), `version` (the burnlint release to run, by default the one the action is tagged with). Outputs: `exit-code` and `report`, the path of the Markdown. A pull request from a fork gets a read-only token, so the comment is skipped with a warning; the job summary still has the report. The action needs Node 20 or later on the runner (GitHub's hosted runners have it).
 
 ## Recording a running agent
 
