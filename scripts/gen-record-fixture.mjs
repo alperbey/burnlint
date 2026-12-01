@@ -21,7 +21,7 @@
 //   OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 \
 //     node <repo>/scripts/gen-record-fixture.mjs [json|proto]
 //
-// `proto` sends protobuf instead, which `record` refuses (415). Set
+// `proto` sends protobuf instead (`record` accepts both). Set
 // OTEL_EXPORTER_OTLP_COMPRESSION=gzip to exercise gzip request bodies.
 
 import { createRequire } from "node:module";
