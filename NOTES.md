@@ -221,3 +221,5 @@ Prompted by a LinkedIn thread: people have Claude Code plan and review while Dee
 - `--instead-of <model>`: the same tokens at that model's list price, per model. Not net of planning and review, and said so in the output.
 - DeepSeek prices were up to twice too high: the bundled price is the peak one, and DeepSeek charges half outside 01:00-04:00 and 06:00-10:00 UTC on weekdays (since 2026-08-16). Calls are now priced by their time; `diff` uses peak rates on both sides. A test holds the bundled prices to the peak ones, so a source that switches to off-peak rates fails the weekly job.
 - `--since` skips logs last written before the cutoff.
+
+Published the same day as 0.6.0 from a91027e; the registry shasum equals the pack of that commit (c66c4262). The README's DeepSeek example came one commit later, so npm's page doesn't show it until the next release.
