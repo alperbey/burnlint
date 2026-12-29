@@ -210,3 +210,5 @@ Published the same day from 7326fea; the registry shasum equals the local pack (
 Prices were flat per model, so a Haiku 5.5 call over 100k prompt tokens was priced at a fifth of its cost, and GPT over 272k, Gemini Pro and Grok over 200k at about half. `update-prices` now keeps LiteLLM's `*_above_Nk_tokens` rates as `long` (89 models, one threshold each; it stops if a model has two). The whole request is priced at them: said by Anthropic, OpenAI ("Long rates apply to all input and output tokens in that request") and xAI; not said outright on Google's page. OpenAI's GPT-5.4 page says "for the full session" instead; burnlint goes by the request, as the pricing page does. Rules price each call by its own prompt; a keep-alive by the prompt it resends.
 
 `no-prompt-cache` was silent on Opus 5.6 and Sonnet 5.6 (no minimum cacheable prompt listed): added, 512 tokens each per Anthropic's caching page. A test now fails when a priced Claude model has none.
+
+Published the same day as 0.5.2 from 96fce2e; the registry shasum equals the local pack (498b3c8b).
