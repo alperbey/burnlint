@@ -37,6 +37,25 @@ async function load() {
 
 const perM = (v) => (typeof v === "number" ? +(v * 1e6).toPrecision(6) : null);
 
+/**
+ * Higher rates for long prompts (`*_above_200k_tokens`), or undefined. Every kept
+ * model has one threshold; a second one would need more than `long` can say.
+ */
+function longRates(id, v) {
+  const at = Object.keys(v).flatMap((f) => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(f)?.[1] ?? []);
+  if (!at.length || !v.input_cost_per_token) return undefined;
+  if (at.length > 1) throw new Error(`${id} has ${at.length} long-prompt thresholds: ${at.join(", ")}`);
+  const rate = (field) => perM(v[`${field}_above_${at[0]}k_tokens`]);
+  return {
+    above: Number(at[0]) * 1000,
+    input: rate("input_cost_per_token"),
+    output: rate("output_cost_per_token"),
+    cacheRead: rate("cache_read_input_token_cost"),
+    cacheWrite5m: rate("cache_creation_input_token_cost"),
+    cacheWrite1h: rate("cache_creation_input_token_cost_above_1hr"),
+  };
+}
+
 const raw = await load();
 const models = {};
 const bare = new Set();
@@ -51,6 +70,7 @@ for (const [id, v] of Object.entries(raw)) {
     if (bare.has(key) || !isVendor(key, v.litellm_provider)) continue;
   }
   if (!id.includes("/")) bare.add(key);
+  const long = longRates(id, v);
   models[key] = {
     provider: v.litellm_provider,
     input: perM(v.input_cost_per_token),
@@ -58,6 +78,7 @@ for (const [id, v] of Object.entries(raw)) {
     cacheRead: perM(v.cache_read_input_token_cost),
     cacheWrite5m: perM(v.cache_creation_input_token_cost),
     cacheWrite1h: perM(v.cache_creation_input_token_cost_above_1hr),
+    ...(long && { long }),
   };
 }
 

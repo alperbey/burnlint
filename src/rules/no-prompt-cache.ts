@@ -57,7 +57,7 @@ export const noPromptCache: Rule = {
     for (const turn of turns) {
       const { call } = turn;
       const t = call.tokens!;
-      const price = ctx.prices.lookup(call.model);
+      const price = ctx.prices.forCall(call);
       const min = minCacheableTokens(call.model);
       if (!price || price.input == null || price.cacheRead == null || price.cacheWrite5m == null || min == null) return [];
       const prompt = t.input ?? 0;

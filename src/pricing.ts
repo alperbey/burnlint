@@ -1,16 +1,24 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import type { ModelCall, Run, Tokens } from "./model.js";
+import { cacheWriteTotal, type ModelCall, type Run, type Tokens, type Turn } from "./model.js";
 
 /** USD per 1M tokens. */
-export interface Price {
-  provider: string;
+interface Rates {
   input: number | null;
   output: number | null;
   cacheRead: number | null;
   cacheWrite5m: number | null;
   cacheWrite1h: number | null;
+}
+
+export interface Price extends Rates {
+  provider: string;
+  /**
+   * Rates of a request whose prompt (cache reads and writes included) is over
+   * `above` tokens. They apply to the whole request, not to the part over it.
+   */
+  long?: Rates & { above: number };
 }
 
 interface PriceFile {
@@ -31,7 +39,9 @@ export class PriceTable {
     // No prototype: a model named "constructor" or "__proto__" is just an unknown model.
     this.models = Object.assign(Object.create(null) as Record<string, Price>, bundled.models);
     for (const [id, p] of Object.entries(overrides ?? {})) {
-      this.models[id] = { ...(this.models[id] ?? emptyPrice()), ...p } as Price;
+      // An override is what the user pays at any length: the bundled long-prompt rates go.
+      const { long: _, ...known } = this.models[id] ?? emptyPrice();
+      this.models[id] = { ...known, ...p } as Price;
     }
     this.source = bundled.source;
     this.retrieved = bundled.retrieved;
@@ -45,6 +55,24 @@ export class PriceTable {
     }
     return undefined;
   }
+
+  /** The rates one call is billed at, by the length of its prompt. */
+  forCall(call: ModelCall): Price | undefined {
+    const p = this.lookup(call.model);
+    return p && priceAt(p, promptTokens(call.tokens));
+  }
+}
+
+/** A request's whole prompt: uncached input, cache reads and cache writes. 0 when unknown. */
+export function promptTokens(t: Tokens | null): number {
+  return t ? (t.input ?? 0) + (t.cacheRead ?? 0) + cacheWriteTotal(t) : 0;
+}
+
+/** The rates of a request with a prompt of this many tokens. */
+export function priceAt(p: Price, prompt: number): Price {
+  if (!p.long || prompt <= p.long.above) return p;
+  const { above: _, ...rates } = p.long;
+  return { provider: p.provider, ...rates };
 }
 
 function emptyPrice(): Price {
@@ -81,7 +109,7 @@ export const LOCAL_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio
 export function callCost(call: ModelCall, prices: PriceTable): number | null {
   if (!call.tokens) return null;
   if (call.provider && LOCAL_PROVIDERS.has(call.provider)) return null;
-  const p = prices.lookup(call.model);
+  const p = prices.forCall(call);
   if (!p) return null;
   return tokensCost(call.tokens, p);
 }
@@ -100,28 +128,27 @@ export function tokensCost(t: Tokens, p: Price): number {
   );
 }
 
-/** Rates used to estimate the cost of carrying N extra tokens in context. */
-export function contextRates(model: string | undefined, prices: PriceTable): { first: number; carried: number } | null {
-  const p = prices.lookup(model);
-  if (!p || p.input == null) return null;
-  // First time: written to cache (or billed as input). Later turns: cache read.
-  const first = p.cacheWrite5m ?? p.input;
-  const carried = p.cacheRead ?? p.input;
-  return { first, carried };
-}
-
 /**
  * Estimated cost of `tokens` extra tokens entering context at `turnIndex` and
- * being carried through every later turn, up to the next context reset.
+ * being carried through every later turn, up to the next context reset. First
+ * time: written to cache (or billed as input); later turns: cache read. Each
+ * turn at the rates its own prompt length was billed at. That the prompt would
+ * have been shorter without them, maybe under a long-prompt threshold, isn't
+ * counted.
  */
 export function carriedCost(run: Run, turnIndex: number, tokens: number, prices: PriceTable): number | null {
   const turn = run.turns[turnIndex];
   if (!turn) return null;
-  const rates = contextRates(turn.call.model, prices);
-  if (!rates) return null;
-  let later = 0;
-  while (turnIndex + later + 1 < run.turns.length && !run.turns[turnIndex + later + 1]!.contextReplacedBefore) later++;
-  return (tokens * rates.first + tokens * rates.carried * later) / 1e6;
+  const p = prices.lookup(turn.call.model);
+  if (!p || p.input == null) return null;
+  const at = (t: Turn) => priceAt(p, promptTokens(t.call.tokens));
+  const first = at(turn);
+  let rate = first.cacheWrite5m ?? first.input!;
+  for (let i = turnIndex + 1; i < run.turns.length && !run.turns[i]!.contextReplacedBefore; i++) {
+    const later = at(run.turns[i]!);
+    rate += later.cacheRead ?? later.input!;
+  }
+  return (tokens * rate) / 1e6;
 }
 
 // --- prompt caching ---------------------------------------------------------
@@ -142,15 +169,17 @@ export function cachesOnlyWhenAsked(provider: string): boolean {
  * Shortest prompt a model will cache, in tokens; shorter prompts are processed
  * without caching and no error is returned. From Anthropic's prompt caching
  * page (Claude API, Claude Platform on AWS, Google Cloud, Foundry), checked
- * 2026-11-13.
+ * 2026-12-29.
  */
 const MIN_CACHEABLE: Record<string, number> = {
   "claude-fable-5-2": 512,
   "claude-mythos-5-2": 512,
   "claude-fable-5-1": 512,
   "claude-mythos-5-1": 512,
+  "claude-opus-5-6": 512,
   "claude-opus-5-5": 512,
   "claude-opus-5": 512,
+  "claude-sonnet-5-6": 512,
   "claude-sonnet-5-5": 512,
   "claude-fable-5": 512,
   "claude-mythos-5": 512,

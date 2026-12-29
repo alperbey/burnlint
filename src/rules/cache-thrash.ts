@@ -1,6 +1,6 @@
 import type { Finding, FixEffect, Run, Tokens, Turn } from "../model.js";
 import { cacheWriteTotal } from "../model.js";
-import type { Price } from "../pricing.js";
+import { priceAt, promptTokens, type Price } from "../pricing.js";
 import {
   compactTokens,
   formatDuration,
@@ -74,7 +74,7 @@ export const cacheThrash: Rule = {
       const rewritten = Math.min(lost, written);
       if (lost < ctx.config.cacheThrashMinTokens || rewritten <= 0) continue;
 
-      const price = ctx.prices.lookup(turn.call.model);
+      const price = ctx.prices.forCall(turn.call);
       const pc = before.turn.call;
       const gapMin = pc.ts && turn.call.ts ? (Date.parse(turn.call.ts) - Date.parse(pc.ts)) / 60000 : undefined;
       const ttlMin = (t.cacheWrite1h ?? 0) > written / 2 ? 60 : 5;
@@ -86,8 +86,10 @@ export const cacheThrash: Rule = {
             : "prefix";
       // The call's own write rate (5m and 1h mix), applied to the rewritten part only.
       const cost = price ? (rewriteCost(t, price) * rewritten) / written : null;
-      const keepAlive =
-        cause === "expired" && price ? keepAliveCost(gapMin!, ttlMin, prefixTokens(pc.tokens) || before.cached, price, ctx) : null;
+      // A keep-alive sends the previous prompt, billed by its own length.
+      const kept = promptTokens(pc.tokens) || before.cached;
+      const pinged = ctx.prices.lookup(turn.call.model);
+      const keepAlive = cause === "expired" && pinged ? keepAliveCost(gapMin!, ttlMin, kept, priceAt(pinged, kept), ctx) : null;
       const part = cause === "prefix" ? prefixChange(pc.promptKeys, turn.call.promptKeys) : undefined;
       groups[cause].push({ turn: i, written: rewritten, cost, gapMin, keepAlive, part });
     }
@@ -175,11 +177,6 @@ function findingFor(run: Run, ctx: RuleContext, rule: string, cause: Cause, even
     fix,
     avoidableUsd: avoidable,
   };
-}
-
-/** Tokens a keep-alive re-sends: the previous call's whole prompt. 0 when unknown. */
-function prefixTokens(t: Tokens | null): number {
-  return t ? (t.input ?? 0) + (t.cacheRead ?? 0) + cacheWriteTotal(t) : 0;
 }
 
 /**

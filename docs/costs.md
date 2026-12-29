@@ -54,6 +54,7 @@ Severity is set by what fixing the finding would save: `high` from $1, `medium` 
 ## How costs are calculated
 
 - Prices come from a bundled snapshot of LiteLLM's model price table (MIT), with the retrieval date shown in every report. Override or add models with `--prices prices.json` (USD per 1M tokens: `input`, `output`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`). In a clone of this repo, `npm run update-prices` refreshes the snapshot.
+- Some models cost more for long prompts: Claude Haiku 5.5 over 100,000 tokens, recent GPT models over 272,000, Gemini Pro and Grok over 200,000. A call over the limit, counting cache reads and writes, is priced whole at the higher rates. A price from `--prices` applies at any length. Not covered: Qwen models sold only at tiered prices (`qwen-plus`), which stay unpriced.
 - Cache reads and 5-minute vs 1-hour cache writes are priced separately when the source reports them.
 - Missing data is treated as unknown, never as zero:
   - Calls without usage are left unpriced and counted in the notes.

@@ -81,7 +81,7 @@ burnlint diff base/ head/ --fail-above 15 -f md > comment.md
 In GitHub Actions, the action does this on every pull request: report in the job summary, one comment kept up to date, the job failed when a gate fails. See [github-action.md](github-action.md).
 
 ```yaml
-- uses: alperbey/burnlint@v0.5.1
+- uses: alperbey/burnlint@v0.5.2
   with:
     base: traces/base
     head: traces/head

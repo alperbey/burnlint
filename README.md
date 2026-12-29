@@ -54,7 +54,7 @@ Point the agent's OpenTelemetry export at `http://127.0.0.1:4318` while `record`
 ## In CI
 
 ```yaml
-- uses: alperbey/burnlint@v0.5.1
+- uses: alperbey/burnlint@v0.5.2
   with:
     base: traces/base
     head: traces/head
