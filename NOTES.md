@@ -202,3 +202,5 @@ Left as is: the comment lookup matches the marker from any author (filtering on 
 Before showing burnlint to outside users: README cut to what it catches, how to try it and what it reads (reference detail to `docs/`), led by the real `diff` of the DeepSeek timestamp runs (`deepseek-1`, normal vs prefix: $0.028 -> $0.124, +344%, 9/9 -> 8/9 passed), rerun that day. GitHub releases added for 0.3.1, 0.4.0 and 0.5.0; repo description names Codex and the action. `audit` folds runs with under a cent of findings when they are at most 1% of findings' cost.
 
 Prices refreshed: 0.5.0 left Opus 5.6 and gpt-6.2-sol unpriced. On the same logs, old and new prices differ only by those two models' runs. Claude prices equal Anthropic's pricing page for every current model. `update-prices` took whichever provider the source listed first, so resellers replaced Kimi's and GLM's own entries; the vendor's price now wins. Not handled: prices by prompt length (Haiku 5.5 over 100k tokens is 5x; `qwen-plus` is tiered only, so unpriced).
+
+Published the same day from 7326fea; the registry shasum equals the local pack (34a2218b).
