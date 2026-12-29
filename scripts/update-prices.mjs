@@ -18,6 +18,15 @@ const KEEP_PROVIDERS = new Set([
   "zai",
 ]);
 
+// Vendors whose models other kept providers also sell: the vendor's own price wins,
+// whatever the order of the source.
+const VENDOR = [
+  [/^kimi/, "moonshot"],
+  [/^glm/, "zai"],
+  [/^deepseek/, "deepseek"],
+];
+const isVendor = (key, provider) => VENDOR.some(([re, p]) => re.test(key) && p === provider);
+
 async function load() {
   const local = process.argv[2];
   if (local) return JSON.parse(readFileSync(local, "utf8"));
@@ -30,13 +39,18 @@ const perM = (v) => (typeof v === "number" ? +(v * 1e6).toPrecision(6) : null);
 
 const raw = await load();
 const models = {};
+const bare = new Set();
 for (const [id, v] of Object.entries(raw)) {
   if (!v || typeof v !== "object") continue;
   if (!KEEP_PROVIDERS.has(v.litellm_provider)) continue;
   if (v.mode && v.mode !== "chat" && v.mode !== "responses") continue;
   if (typeof v.input_cost_per_token !== "number") continue;
   const key = id.includes("/") ? id.split("/").slice(1).join("/") : id;
-  if (models[key] && id.includes("/")) continue; // prefer the bare id
+  if (models[key] && id.includes("/")) {
+    // Prefer the bare id, then the model's own vendor.
+    if (bare.has(key) || !isVendor(key, v.litellm_provider)) continue;
+  }
+  if (!id.includes("/")) bare.add(key);
   models[key] = {
     provider: v.litellm_provider,
     input: perM(v.input_cost_per_token),

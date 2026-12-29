@@ -15,7 +15,7 @@ jobs:
       # Run the same tasks on the same inputs before and after the change, saving traces:
       # your harness with an OTLP file exporter, or under `npx burnlint record -o <file>`.
       - run: ./run-agent-tasks.sh base traces/base && ./run-agent-tasks.sh head traces/head
-      - uses: alperbey/burnlint@v0.5.0
+      - uses: alperbey/burnlint@v0.5.1
         with:
           base: traces/base
           head: traces/head
