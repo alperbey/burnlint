@@ -1,0 +1,65 @@
+# Refreshes the bundled model prices and opens (or updates) one pull request when any changed.
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: prices
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: prices
+
+jobs:
+  refresh:
+    if: github.repository == 'alperbey/burnlint'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BRANCH: refresh-prices
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: Refresh prices
+        id: refresh
+        run: |
+          cp src/pricing/prices.json "$RUNNER_TEMP/old.json"
+          npm run update-prices
+          node scripts/price-changes.mjs "$RUNNER_TEMP/old.json" src/pricing/prices.json > "$RUNNER_TEMP/changes.md"
+          cat "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$RUNNER_TEMP/changes.md" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "No price changed."; fi
+      # A pull request opened with GITHUB_TOKEN doesn't start the ci workflow, so the tests run here.
+      - name: Test
+        id: test
+        if: steps.refresh.outputs.changed == 'true'
+        continue-on-error: true
+        run: npm test
+      - name: Open or update the pull request
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTS: ${{ steps.test.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            if [ "$TESTS" = success ]; then echo "Tests pass on these prices ([run]($RUN_URL))."
+            else echo "**Tests fail on these prices** ([run]($RUN_URL)). Fix before merging."; fi
+            echo
+            head -c 60000 "$RUNNER_TEMP/changes.md"
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -m "Refresh model prices" -- src/pricing/prices.json
+          git push --force origin "$BRANCH"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          else gh pr create --base main --head "$BRANCH" --title "Refresh model prices" --body-file "$RUNNER_TEMP/body.md"; fi
