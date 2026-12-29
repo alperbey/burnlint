@@ -167,3 +167,12 @@ test("--since keeps sessions by their start, sub-agents with their parent", () =
   assert.deepEqual(r.runs.map((x) => x.id).sort(), [LONG.id, PRICED, FAILED].sort());
   assert.ok(Math.abs(r.byModel.reduce((s, m) => s + m.promptTokens, 0) - (LONG.input + LONG.cached + 10_000)) < 1);
 });
+
+test("opencode: a paid session on DeepSeek's own API, off-peak, costs what OpenCode recorded", () => {
+  // 2026-12-29, 11:22 UTC, a Tuesday: $0.15 in, $0.003 cached, $0.60 out. Sums from the database: 9,165 / 41,344 / 991.
+  const f = join(dir, "..", "opencode-deepseek.json");
+  const cost = (prices?: PriceTable) => audit([f], { prices, rules: false }).runs[0]!;
+  assert.ok(Math.abs(cost().costUsd - 0.002093382) < 1e-12);
+  assert.deepEqual([cost().promptTokens, cost().cacheReadTokens, cost().outputTokens], [9165 + 41_344, 41_344, 991]);
+  assert.ok(Math.abs(cost(new PriceTable(undefined, { ignoreHour: true })).costUsd - 2 * 0.002093382) < 1e-12);
+});

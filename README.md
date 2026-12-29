@@ -38,9 +38,12 @@ If Claude plans and reviews while a cheaper model writes the code, see what each
 
 ```
 npx burnlint audit --since 7d --instead-of claude-opus-5-6
+
+  by model
+  deepseek-flash  $0.0021  6 calls   $0.065 at claude-opus-5-6 prices, saved $0.063 (31x)
 ```
 
-[What that number means, and what it leaves out](docs/costs.md#what-did-the-cheaper-model-save).
+(Real output, shortened: one small coding task in OpenCode, on DeepSeek's API off-peak.) [What that number means, and what it leaves out](docs/costs.md#what-did-the-cheaper-model-save).
 
 On your own agent, before and after a change:
 

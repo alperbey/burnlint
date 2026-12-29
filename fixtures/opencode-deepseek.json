@@ -1,0 +1,315 @@
+{
+ "info": {
+  "id": "ses_d3e76553bffeA6KeG1jHVHG02f",
+  "directory": "/home/user/shop",
+  "version": "1.19.6"
+ },
+ "messages": [
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798543354588
+    },
+    "id": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.00116655,
+    "tokens": {
+     "total": 7534,
+     "input": 7453,
+     "output": 75,
+     "reasoning": 6,
+     "cache": {
+      "write": 0,
+      "read": 0
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543354958,
+     "completed": 1798543358448
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c189ac4e001d682lxO7EobpYF",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "bash",
+     "callID": "call_00_v3cbOZDdVQTgYnt1HOwR1950",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543356296,
+       "end": 1798543356370
+      },
+      "input": {
+       "command": "73008b82f8653661ab8b081113"
+      },
+      "output": "6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f78f1210d91329ecf72b6ea83a8fff232323450d975b4bda39e2493d5af86576f7"
+     }
+    },
+    {
+     "type": "tool",
+     "tool": "glob",
+     "callID": "call_01_osSRIZP0CzkpgQf9J9LH7137",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543356355,
+       "end": 1798543358368
+      },
+      "input": {
+       "pattern": "e36dca600c8fec"
+      },
+      "output": "9957dad79e8ccdd3107cb2f5e66abbe7d3d910eba5bc7c51ea1b611ef71eff919957dad79e8ccdd3107cb2f5e66abbe7d3d910eba5bc7c51ea1b611ef71eff919957dad79e8ccdd3107cb2f5e66abbe7d3d910eba5bc7c51ea1b611ef71eff919957dad79e8ccdd3107cb"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.000149472,
+    "tokens": {
+     "total": 7927,
+     "input": 388,
+     "output": 115,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 7424
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543358450,
+     "completed": 1798543359479
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c189b9f2001zklIkQ2RTkgNn4",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "read",
+     "callID": "call_00_ET_Emx8ERXRnpBbdvGyQJPN0018",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543359278,
+       "end": 1798543359284
+      },
+      "input": {
+       "filePath": "/home/user/shop/cart.js"
+      },
+      "output": "<content>\n1: 20e3a44433afe62afa0c0d5558d30d\n2: 177f1a7228840e\n3: 72f7e8f3b43a51ba96c34a40f072b70207093749\n4: 087672b49fd8a\n5: 8\n\n9c9984cfd64c3f97f09d93c3dffd8ac07d52fe89b"
+     }
+    },
+    {
+     "type": "tool",
+     "tool": "read",
+     "callID": "call_01_ET_vdyUVAgDDjY6dh5a7ay77500",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543359377,
+       "end": 1798543359380
+      },
+      "input": {
+       "filePath": "/home/user/shop/cart.test.js"
+      },
+      "output": "<content>\n1: c1080ea40ed9f45209955f399928a\n2: 965da2348aef5ddc5043035a6142fb647\n3: 8874e141af0026c8d0c6fca8b527f87890\n4: a270992f66821e008022aee104a710371352f5ff430d871a2e265951b9742458a270992f66821e008022aee104a710371352\n5: 60af443f8240ee8dcf18b41a86dcfc4bc23c15c529186b2c3554e40342a5dd5660af443f8240ee8dcf18b41a86dcfc4bc23c15c529186b2c\n6: 72bbe6425691c6de76d5f1d73c511c8f77ba2a60ab70efeb6dfe986346feffae72bbe6425691c6de76d5f1d73c511c\n\n3b5db14ae1ab2a3ff9559736d6bf57088cdea3349"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.000282024,
+    "tokens": {
+     "total": 8563,
+     "input": 432,
+     "output": 255,
+     "reasoning": 68,
+     "cache": {
+      "write": 0,
+      "read": 7808
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543359480,
+     "completed": 1798543361098
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c189bdf80011ixVF55X4Qw9Mt",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "write",
+     "callID": "call_00_9SWrZY5U9cpmkj7q71LC3724",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543360942,
+       "end": 1798543360947
+      },
+      "input": {
+       "content": "1d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510bf84d8c30df5202e9aaef9e06570121b855812f9b8953e9f111d51097b331510",
+       "filePath": "/home/user/shop/cart.js"
+      },
+      "output": "b3759df5ec6e99b109e26bea"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.00029661,
+    "tokens": {
+     "total": 8967,
+     "input": 259,
+     "output": 357,
+     "reasoning": 31,
+     "cache": {
+      "write": 0,
+      "read": 8320
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543361099,
+     "completed": 1798543363466
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c189c44b001nQtveNMvQcfues",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "edit",
+     "callID": "call_00_cOktMq9fQJcqyBP3DiGd2553",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543362876,
+       "end": 1798543362886
+      },
+      "input": {
+       "filePath": "/home/user/shop/cart.test.js",
+       "oldString": "72bbe6425691c6de76d5f1d73c511c8f77ba2a60ab70efeb6dfe986346feffae72bbe6425691c6de76d5f1d73c511c",
+       "newString": "09eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f98f1009eb2e51241342bc6742bbb850c9d0a5fa9d30e705ad2ca2d689187dc1f9"
+      },
+      "output": "8d5b4fc2031432508d8aea4ce9"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.000071796,
+    "tokens": {
+     "total": 9020,
+     "input": 150,
+     "output": 38,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 8832
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543363467,
+     "completed": 1798543407375
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c189cd8b0015T8IgQ743kUIc5",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "bash",
+     "callID": "call_00_ET_tLpjBKnLUFJwevrvQYus6278",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798543364165,
+       "end": 1798543364959
+      },
+      "input": {
+       "command": "51149e5c"
+      },
+      "output": "e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd093051176d680a009a20e362b92b866a8e1fe04a4ed9f3a57f5c829a475400cd09305117"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c189aadc001c07QvTb9kUdVVn",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.00012693,
+    "tokens": {
+     "total": 9489,
+     "input": 483,
+     "output": 46,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 8960
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798543407377,
+     "completed": 1798543408409
+    },
+    "finish": "stop",
+    "id": "msg_2c18a7911001fHyNnNEsQUO43C",
+    "sessionID": "ses_d3e76553bffeA6KeG1jHVHG02f"
+   },
+   "parts": []
+  }
+ ]
+}
