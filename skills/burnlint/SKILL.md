@@ -22,7 +22,7 @@ burnlint reads agent traces and reports cost per run, before/after changes with 
 
 Claude Code keeps one folder per project in `~/.claude/projects/`, named after the project's path with `/`, spaces and other punctuation turned into `-`, for example `-Users-me-projects-app`. Each session is `<session-id>.jsonl`, with its sub-agents in `<session-id>/subagents/`. For "this project" audit that folder. For one session, pass both: `npx burnlint audit <session-id>.jsonl <session-id>/` (one run, sub-agents included; other files there are skipped). "My last session" is the newest `.jsonl` (`ls -t`), which may be the session you are running in.
 
-Output formats: `audit` takes `-f table|json|md` (md for PR comments); `diff` takes `-f table|json`. Run `npx burnlint --help` for every option.
+Output formats: `audit` takes `-f table|json|md` (md for PR comments), and so does `diff`. Run `npx burnlint --help` for every option.
 
 Inputs: Claude Code session logs (`~/.claude/projects`) and Codex CLI sessions (`~/.codex/sessions`, or `$CODEX_HOME/sessions`), both read by default, OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
 

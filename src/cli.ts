@@ -450,6 +450,7 @@ async function main(argv: string[]): Promise<number> {
       renderTable(result, {
         color: process.stdout.isTTY && !process.env.NO_COLOR,
         verbose: values.verbose,
+        all: failOn !== undefined,
         width: process.stdout.isTTY ? process.stdout.columns : undefined,
       }) + "\n",
     );

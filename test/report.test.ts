@@ -174,3 +174,27 @@ test("nothing priced at all: no cost per run, and the header says why", () => {
   assert.equal(r.perRun, null);
   assert.match(renderTable(r), /0 runs in 1 file · not counted: 1 failed/);
 });
+
+test("sub-cent runs are folded into one line only when they don't matter next to the rest", () => {
+  const r = result();
+  const tiny = (id: string, costUsd: number | null) => finding(id, { severity: "low", costUsd, avoidableUsd: costUsd, message: `tiny ${id}` });
+  r.findings.push(tiny("cccc3333-z", 0.002), tiny("dddd4444-z", 0.003));
+  const out = renderTable(r);
+  assert.match(out, /^\+ 2 more runs with findings under \$0\.01: 2 findings, \$0\.0050 savable of \$0\.0050 \(-v lists them\)$/m);
+  assert.doesNotMatch(out, /tiny/);
+  assert.match(out, /sub-agent one/);
+  // -v, a gate and Markdown show everything.
+  for (const all of [renderTable(r, { verbose: true }), renderTable(r, { all: true }), renderMarkdown(r)]) {
+    assert.match(all, /tiny cccc3333-z/);
+    assert.doesNotMatch(all, /more runs? with findings/);
+  }
+  // An unknown cost is not a small one.
+  r.findings.push(tiny("eeee5555-z", null));
+  assert.match(renderTable(r), /tiny eeee5555-z/);
+  // A cheap agent: every finding is sub-cent, or together they are a real share.
+  r.findings = [tiny("cccc3333-z", 0.002), tiny("dddd4444-z", 0.003)];
+  assert.match(renderTable(r), /tiny cccc3333-z/);
+  assert.doesNotMatch(renderTable(r), /more runs? with findings/);
+  r.findings.push(finding("aaaa1111-x", { costUsd: 0.1, avoidableUsd: 0.1 }));
+  assert.doesNotMatch(renderTable(r), /more runs? with findings/);
+});

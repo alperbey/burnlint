@@ -33,7 +33,13 @@ export interface TableOptions {
   verbose?: boolean;
   /** Terminal width. Findings wrap to it; without one each finding stays on one line. */
   width?: number;
+  /** Show every finding: a gate may fail on one that would otherwise be folded. */
+  all?: boolean;
 }
+
+/** Runs whose findings cost less than this together are folded, up to FOLD_SHARE of what all findings cost. */
+const FOLD_BELOW_USD = 0.01;
+const FOLD_SHARE = 0.01;
 
 export function renderTable(result: AuditResult, opts: TableOptions = {}): string {
   const r = plainDeep(result);
@@ -55,16 +61,17 @@ export function renderTable(result: AuditResult, opts: TableOptions = {}): strin
     out.push("No findings.");
   } else {
     // Findings grouped under the run they came from, as a linter groups by file.
-    // Columns are sized over all findings so every group lines up.
+    // Columns are sized over all findings shown so every group lines up.
+    const { shown, folded } = foldSmall(groupByRun(r.findings), !!(opts.verbose || opts.all));
     const cells = (f: Finding) => [f.severity, savable(f), usd(f.costUsd), f.rule];
     const right = [false, true, true, false];
-    const w = [0, 1, 2, 3].map((i) => Math.max(...r.findings.map((f) => cells(f)[i]!.length)));
+    const w = [0, 1, 2, 3].map((i) => Math.max(...shown.flatMap((g) => g.findings).map((f) => cells(f)[i]!.length)));
     const pad = (s: string, i: number) => (right[i] ? s.padStart(w[i]!) : s.padEnd(w[i]!));
     const indent = 2 + w.reduce((s, x) => s + x + 2, 0);
     const room = opts.width ? Math.max(30, opts.width - indent - 1) : Infinity;
     const cont = " ".repeat(indent);
 
-    for (const g of groupByRun(r.findings)) {
+    for (const g of shown) {
       const run = runs.get(g.runId);
       const sum = g.findings.reduce((s, f) => s + Math.max(0, f.avoidableUsd ?? 0), 0);
       const cost = g.findings.reduce((s, f) => s + (f.costUsd ?? 0), 0);
@@ -84,6 +91,12 @@ export function renderTable(result: AuditResult, opts: TableOptions = {}): strin
         if (opts.verbose) for (const d of f.details ?? []) for (const line of wrap(d, room - 2)) out.push(cont + dim("· " + line));
       }
       out.push("");
+    }
+    if (folded.length) {
+      const fs = folded.flatMap((g) => g.findings);
+      const saved = fs.reduce((s, f) => s + Math.max(0, f.avoidableUsd ?? 0), 0);
+      const text = `${plural(folded.length, "more run")} with findings under $0.01: ${plural(fs.length, "finding")}, ${usd(saved)} savable of ${usd(groupCost(fs))} (-v lists them)`;
+      out.push(...hanging("+ ", text, opts.width).map(dim), "");
     }
     out.pop();
   }
@@ -210,6 +223,21 @@ function groupByRun(findings: Finding[]): Array<{ runId: string; findings: Findi
   return [...groups]
     .map(([runId, fs]) => ({ runId, findings: fs, score: score(fs) }))
     .sort((a, b) => b.score[0]! - a.score[0]! || b.score[1]! - a.score[1]!);
+}
+
+const groupCost = (fs: Finding[]) => fs.reduce((s, f) => s + (f.costUsd ?? 0), 0);
+
+/**
+ * Sub-cent runs apart from the rest, when they don't matter next to it. A cheap
+ * agent's findings can all be sub-cent and still add up at volume: then they
+ * are more than FOLD_SHARE and all stay. A finding of unknown cost always stays.
+ */
+function foldSmall<G extends { findings: Finding[] }>(groups: G[], all: boolean): { shown: G[]; folded: G[] } {
+  const small = (g: G) => g.findings.every((f) => f.costUsd != null) && groupCost(g.findings) < FOLD_BELOW_USD;
+  const folded = all ? [] : groups.filter(small);
+  const total = groupCost(groups.flatMap((g) => g.findings));
+  if (groupCost(folded.flatMap((g) => g.findings)) > total * FOLD_SHARE) return { shown: groups, folded: [] };
+  return folded.length < groups.length ? { shown: groups.filter((g) => !folded.includes(g)), folded } : { shown: groups, folded: [] };
 }
 
 function savable(f: Finding): string {
