@@ -9,6 +9,7 @@ Node 20 or later. `npm test` builds and runs the tests against `fixtures/`: real
 
 - `bench/ai-sdk/` and `bench/openai-agents/`: agents run on real APIs (they need your keys and spend money); a run's capture becomes `ai-sdk-v7-*.jsonl` or `openai-agents-*.jsonl` through `scripts/redact-capture.mjs`.
 - `scripts/redact-claude-code.mjs` and `scripts/redact-codex.mjs`: a real Claude Code session log or Codex rollout file, content removed.
+- `scripts/redact-opencode.mjs`: sessions of an OpenCode database, content removed. In `fixtures/opencode/`, the one on `cheap-1` had a local stand-in for its model, to check OpenCode's cost against known token counts.
 - `scripts/gen-record-fixture.mjs`: `recorded-otel-js-http-json.jsonl`, spans sent through the official OpenTelemetry JS exporter to a running `burnlint record`.
 - `scripts/gen-protobuf-fixture.mjs` and `scripts/gen-protobuf-fixture-python.py`: `otel-*-exports.ndjson`, raw protobuf request bodies from the JS and Python exporters.
 - `scripts/gen-otel-deepseek-fixture.py`: `otel-deepseek-via-openai.json`, the OpenTelemetry OpenAI instrumentation against a mock of DeepSeek's API.

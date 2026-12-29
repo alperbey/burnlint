@@ -10,6 +10,17 @@ permissions:
   pull-requests: write
 
 jobs:
+  # OpenCode's database is read with Node's own SQLite, which Node 20 doesn't have.
+  test-node-24:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
   test:
     runs-on: ubuntu-latest
     steps:

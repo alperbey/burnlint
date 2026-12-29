@@ -88,15 +88,15 @@ test("--runs-per-month must be a volume above zero", () => {
   assert.match(ok.stdout, /per month .* at 10,000 runs/);
 });
 
-test("audit with no path reads Claude Code's and Codex's session folders, where they exist", () => {
+test("audit with no path reads Claude Code's, Codex's and OpenCode's sessions, where they exist", () => {
   const home = mkdtempSync(join(tmpdir(), "burnlint-home-"));
   const noPath = (env: Record<string, string> = {}) => {
-    const r = spawnSync(process.execPath, [cli, "audit", "-f", "json"], { encoding: "utf8", env: { ...process.env, HOME: home, CODEX_HOME: "", ...env } });
+    const r = spawnSync(process.execPath, [cli, "audit", "-f", "json"], { encoding: "utf8", env: { ...process.env, HOME: home, CODEX_HOME: "", XDG_DATA_HOME: "", OPENCODE_DB: "", ...env } });
     return { ...r, sources: r.status === 2 ? [] : [...new Set((JSON.parse(r.stdout) as { runs: { source: string }[] }).runs.map((x) => x.source))].sort() };
   };
   const none = noPath();
   assert.equal(none.status, 2);
-  assert.match(none.stderr, /neither .*\.claude\/projects nor .*\.codex\/sessions exists/);
+  assert.match(none.stderr, /none of these exist: .*\.claude\/projects, .*\.codex\/sessions, .*\.local\/share\/opencode\/opencode\.db/);
 
   mkdirSync(join(home, ".codex", "sessions"), { recursive: true });
   cpSync(join(root, "fixtures", "codex"), join(home, ".codex", "sessions", "2026"), { recursive: true });
@@ -107,4 +107,24 @@ test("audit with no path reads Claude Code's and Codex's session folders, where 
   assert.deepEqual(noPath().sources, ["claude-code", "codex"]);
   // CODEX_HOME moves Codex's folder.
   assert.deepEqual(noPath({ CODEX_HOME: join(home, "elsewhere") }).sources, ["claude-code"]);
+  // OPENCODE_DB names OpenCode's database, here an export of one session.
+  const session = join(root, "fixtures", "opencode", "ses_d3eaa92b2ffeCTD1ZVeN3cLF6A.json");
+  assert.deepEqual(noPath({ OPENCODE_DB: session }).sources, ["claude-code", "codex", "opencode"]);
+});
+
+test("--instead-of and --since: what they print, and what they refuse", () => {
+  const dir = join(root, "fixtures", "opencode");
+  const r = run("audit", dir, "--instead-of", "claude-opus-5-6");
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /cheap-1 +\$0\.0010 +1 call +\$0\.\d+ at claude-opus-5-6 prices, saved \$0\.\d+ \(\d+x\)/);
+  assert.match(r.stdout, /might have needed more or fewer tokens/);
+  assert.match(run("audit", dir, "--instead-of", "claude-opus-5-6", "-f", "md").stdout, /\| cheap-1 \| \$0\.0010 \| 1 call \|/);
+  assert.doesNotMatch(run("audit", dir).stdout, /prices, saved/);
+  const unknown = run("audit", dir, "--instead-of", "no-such-model");
+  assert.deepEqual([unknown.status, /no price for this model/.test(unknown.stderr)], [2, true]);
+  for (const bad of ["yesterday", "7", "-1d", "2026-13-01", ""]) assert.equal(run("audit", dir, "--since", bad).status, 2, bad);
+  assert.match(run("audit", dir, "--since", "2026-12-01").stdout, /started since 2026-1[12]-\d\d .* UTC/);
+  const none = run("audit", dir, "--since", "2027-06-01");
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /no agent runs started since 2027-06-01 found/);
 });

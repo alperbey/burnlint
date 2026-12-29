@@ -1,0 +1,50 @@
+{
+ "info": {
+  "id": "ses_d3ea736efffeyDUmTvC0cXBG7Z",
+  "directory": "/home/user/work3",
+  "version": "1.19.6"
+ },
+ "messages": [
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540151076
+    },
+    "id": "msg_2c158c924001jEPXA1X4rc24Dt",
+    "sessionID": "ses_d3ea736efffeyDUmTvC0cXBG7Z"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c158c924001jEPXA1X4rc24Dt",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0.0009696,
+    "tokens": {
+     "total": 10500,
+     "input": 6000,
+     "output": 300,
+     "reasoning": 200,
+     "cache": {
+      "write": 0,
+      "read": 4000
+     }
+    },
+    "modelID": "cheap-1",
+    "providerID": "mygate",
+    "time": {
+     "created": 1798540151327,
+     "completed": 1798540151912
+    },
+    "finish": "stop",
+    "id": "msg_2c158ca1f0017UrQc4e27aZ2Vm",
+    "sessionID": "ses_d3ea736efffeyDUmTvC0cXBG7Z"
+   },
+   "parts": []
+  }
+ ]
+}

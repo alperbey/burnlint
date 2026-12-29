@@ -22,6 +22,17 @@ Read directly from the rollout files: `burnlint audit` with no path reads `~/.co
 - Every tool Codex uses on files is a shell command (`exec_command`), and the rules never report shell commands, so Codex sessions get cost per run, `diff` and outcomes but rarely a finding. OpenAI's cache is automatic and reports no writes, so `cache-thrash` can't fire there either.
 - With a ChatGPT plan instead of an API key, the dollars are what the same tokens would cost on the API, not what you pay.
 
+## OpenCode sessions
+
+Read from OpenCode's database: `burnlint audit` with no path includes `~/.local/share/opencode/opencode.db` (`$XDG_DATA_HOME` and `$OPENCODE_DB` are followed), opened read-only, so OpenCode can be running. This needs Node 22.13 or newer. On an older Node, save a session with `opencode export <session id> > session.json` and audit that file. Checked against OpenCode 1.19.6 with DeepSeek V4.1 Flash (`fixtures/opencode/`): tokens equal the database's on every call.
+
+- One model call per assistant message. OpenCode keeps reasoning tokens apart from output; they are billed as output and counted there.
+- Cost: from a vendor's own API (`deepseek`, `anthropic`, `openai`, ...), the bundled price. Through a gateway (`opencode`, `opencode-go`, `openrouter`, ...), what OpenCode recorded for the call, else the model's list price. OpenCode's free models (`...-free`) cost $0. A provider you set up yourself without prices is unpriced, and noted.
+- A sub-agent (`task`) counts in the session that started it.
+- A call that failed or was interrupted has no usage: unpriced, and noted.
+- The short call OpenCode makes to title a session isn't in its database, so it isn't counted.
+- OpenCode versions that kept sessions as separate JSON files (before the database) aren't read.
+
 ## OpenTelemetry GenAI (OTLP/JSON)
 
 Accepts a single export request, an array of them, or JSONL with one per line (the OTel Collector file exporter format, and what `burnlint record` writes).

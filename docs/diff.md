@@ -56,7 +56,7 @@ The per-group columns show where the change came from: head made more calls and 
 | `too few runs` | No difference these runs could show would reach p < 0.05. Run more, or group by task |
 | `can't tell` | Some calls have no price or no usage, so their cost is unknown |
 
-With `can't tell`, `--fail-above` exits 2. Add a missing price with `--prices`. Runs with a failed call are counted per side: a failed call has no usage in the trace but may still be billed (a response cut off at its output limit is), and a failed run usually stops early, so the output notes them and when head has more of them. A change of model is noted as a trade-off: cost alone doesn't show whether the work still gets done.
+With `can't tell`, `--fail-above` exits 2. Add a missing price with `--prices`. DeepSeek is priced at its peak rate on both sides, whatever the hour. Runs with a failed call are counted per side: a failed call has no usage in the trace but may still be billed (a response cut off at its output limit is), and a failed run usually stops early, so the output notes them and when head has more of them. A change of model is noted as a trade-off: cost alone doesn't show whether the work still gets done.
 
 Runs that failed before any priced call are counted apart, never as $0 runs: a change that makes runs fail early would otherwise look cheaper.
 
@@ -81,7 +81,7 @@ burnlint diff base/ head/ --fail-above 15 -f md > comment.md
 In GitHub Actions, the action does this on every pull request: report in the job summary, one comment kept up to date, the job failed when a gate fails. See [github-action.md](github-action.md).
 
 ```yaml
-- uses: alperbey/burnlint@v0.5.2
+- uses: alperbey/burnlint@v0.6.0
   with:
     base: traces/base
     head: traces/head

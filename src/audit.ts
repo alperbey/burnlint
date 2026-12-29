@@ -1,11 +1,12 @@
 import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { looksLikeClaudeCode, readClaudeCode } from "./adapters/claude-code.js";
 import { looksLikeCodex, readCodex } from "./adapters/codex.js";
+import { isSqlite, looksLikeOpenCodeExport, readOpenCodeDb, readOpenCodeExport } from "./adapters/opencode.js";
 import { looksLikeOtlp, readOtlp, type ReadOptions } from "./adapters/otlp.js";
-import { cacheWriteTotal, type Finding, type Run, type Severity } from "./model.js";
+import { cacheWriteTotal, type Finding, type ModelCall, type Run, type Severity } from "./model.js";
 import { outcomeId, type Outcomes } from "./outcomes.js";
-import { callCost, LOCAL_PROVIDERS, PriceTable } from "./pricing.js";
+import { callCost, costAs, LOCAL_PROVIDERS, PriceTable, promptTokens, type Price } from "./pricing.js";
 import { defaultConfig, rules, type RuleConfig } from "./rules/index.js";
 
 export interface RunSummary {
@@ -17,6 +18,8 @@ export interface RunSummary {
   agent?: string;
   session?: string;
   project?: string;
+  /** Time of the first call that has one. */
+  started?: string;
   calls: number;
   pricedCalls: number;
   /** Calls that returned an error (not priced). */
@@ -53,6 +56,12 @@ export interface AuditResult {
   avoidableUsd: number;
   /** Cost per unit of work, over runs with at least one priced call. null when there are none. */
   perRun: PerRun | null;
+  /** Spend per model, highest first. */
+  byModel: ModelSpend[];
+  /** The model given as `insteadOf`. */
+  insteadOf?: string;
+  /** The start of the period given as `since`: sessions that started earlier are left out. */
+  since?: string;
   /** Runs left out of `perRun` because none of their calls could be priced. */
   excludedRuns: { failed: number; unpriced: number };
   /** Spend and avoidable spend at a stated volume. Only when one was given. */
@@ -85,6 +94,22 @@ export interface OutcomesSummary {
   costPerSuccessUsd: number | null;
   /** Units with an outcome and calls that couldn't be priced: costPerSuccessUsd is a lower bound. */
   incomplete: number;
+}
+
+export interface ModelSpend {
+  model: string;
+  calls: number;
+  /** Calls with usage and a price. */
+  pricedCalls: number;
+  costUsd: number;
+  promptTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+  /**
+   * With `insteadOf`: the same tokens at that model's list price, over the
+   * priced calls, so it compares with costUsd. Absent for that model itself.
+   */
+  insteadUsd?: number;
 }
 
 /**
@@ -123,6 +148,10 @@ export interface AuditOptions {
   runsPerMonth?: number;
   /** Pass/fail per run, from the user. */
   outcomes?: Outcomes;
+  /** Only units of work whose first call is at or after this time. A unit with no time in its trace is kept. */
+  since?: Date;
+  /** Also price every other model's tokens as this model. Must have a price. */
+  insteadOf?: string;
   /** Label keys to keep although they look like content (named by the user for grouping). */
   allowLabels?: string[];
 }
@@ -137,7 +166,8 @@ export const severityRank = (s: Severity) => SEVERITY_RANK[s];
  */
 export function collectFiles(paths: string[], unreadable: string[] = []): string[] {
   const out: string[] = [];
-  const isTrace = (p: string) => [".jsonl", ".json"].includes(extname(p));
+  const isTrace = (p: string, named = false) =>
+    [".jsonl", ".json"].includes(extname(p)) || (extname(p) === ".db" && (named || basename(p).startsWith("opencode")));
   const reason = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
   const walk = (p: string, named: boolean) => {
     let st;
@@ -158,7 +188,7 @@ export function collectFiles(paths: string[], unreadable: string[] = []): string
         return;
       }
       for (const name of names) walk(join(p, name), false);
-    } else if (isTrace(p)) {
+    } else if (isTrace(p, named)) {
       out.push(p);
     }
   };
@@ -179,6 +209,8 @@ function head(file: string, bytes = 65536): string {
 
 export function loadRuns(file: string, opts: ReadOptions = {}): Run[] | null {
   const text = head(file);
+  if (isSqlite(text)) return readOpenCodeDb(file);
+  if (looksLikeOpenCodeExport(text)) return readOpenCodeExport(file);
   if (looksLikeOtlp(text)) return readOtlp(file, opts);
   if (looksLikeCodex(text)) return readCodex(file);
   if (looksLikeClaudeCode(text.split("\n").slice(0, 20))) return readClaudeCode(file);
@@ -191,11 +223,17 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
   const active = opts.rules === false ? [] : opts.only?.length ? rules.filter((r) => opts.only!.includes(r.id)) : rules;
 
   const skippedFiles: string[] = [];
-  const files = collectFiles(paths, skippedFiles);
+  let files = collectFiles(paths, skippedFiles);
+  // A log last written before `since` holds nothing that started after it. (A database's file time can lag its write-ahead log.)
+  if (opts.since) files = files.filter((f) => extname(f) === ".db" || statSync(f).mtimeMs >= opts.since!.getTime());
   const named = new Set(paths.filter((p) => statSync(p).isFile()));
   const ignoredFiles: string[] = [];
-  const summaries: RunSummary[] = [];
-  const findings: Finding[] = [];
+  let summaries: RunSummary[] = [];
+  let findings: Finding[] = [];
+  /** Spend per model of each run, by run id. */
+  const spend = new Map<string, Map<string, ModelSpend>>();
+  const instead = opts.insteadOf === undefined ? undefined : prices.lookup(opts.insteadOf);
+  if (opts.insteadOf !== undefined && !instead) throw new Error(`no price for ${opts.insteadOf}`);
 
   for (const file of files) {
     let runs: Run[] | null;
@@ -216,6 +254,7 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
       let failed = 0;
       const unpriced = new Set<string>();
       const models = new Set<string>();
+      const byModel = new Map<string, ModelSpend>();
       const tok = { prompt: 0, output: 0, cacheRead: 0, cacheUnknown: 0 };
       for (const t of run.turns) {
         if (t.call.model) models.add(t.call.model);
@@ -227,6 +266,7 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
           if (!k.cacheKnown) tok.cacheUnknown++;
         }
         const c = callCost(t.call, prices);
+        if (t.call.model) addSpend(byModel, t.call, c, prices, instead);
         if (c != null) {
           cost += c;
           priced++;
@@ -236,6 +276,7 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
           unpriced.add(t.call.model);
         }
       }
+      const started = run.turns.find((t) => t.call.ts)?.call.ts;
       summaries.push({
         id: run.id,
         file: run.file,
@@ -244,6 +285,7 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
         agent: run.agent,
         session: run.session,
         project: run.project,
+        ...(started ? { started } : {}),
         calls: run.turns.length,
         pricedCalls: priced,
         failedCalls: failed,
@@ -257,10 +299,17 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
         labels: { ...run.labels, ...(run.project ? { project: run.project } : {}) },
         notes: run.notes,
       });
+      spend.set(run.id, byModel);
       for (const rule of active) findings.push(...rule.check(run, { prices, config }));
     }
   }
 
+  if (opts.since) {
+    const old = unitsBefore(summaries, opts.since);
+    summaries = summaries.filter((r) => !old.has(unitOf(r)));
+    const kept = new Set(summaries.map((r) => r.id));
+    findings = findings.filter((f) => kept.has(f.runId));
+  }
   findings.sort(
     (a, b) =>
       severityRank(b.severity) - severityRank(a.severity) ||
@@ -283,11 +332,54 @@ export function audit(paths: string[], opts: AuditOptions = {}): AuditResult {
     findingsCostUsd: findings.reduce((s, f) => s + (f.costUsd ?? 0), 0),
     avoidableUsd,
     perRun,
+    byModel: mergeSpend(summaries.map((r) => spend.get(r.id)!)),
+    ...(opts.insteadOf !== undefined ? { insteadOf: opts.insteadOf } : {}),
+    ...(opts.since ? { since: opts.since.toISOString() } : {}),
     excludedRuns,
     ...(n != null && perRun ? { projection: { runsPerMonth: n, spendUsd: perRun.meanUsd * n, avoidableUsd: perRun.avoidableUsd * n } } : {}),
     ...(outcomes ? { outcomes } : {}),
     prices: { source: prices.source, retrieved: prices.retrieved },
   };
+}
+
+/** Units of work whose first call was before `since`: a sub-agent goes with the session that started it. */
+function unitsBefore(summaries: RunSummary[], since: Date): Set<string> {
+  return new Set(
+    unitsOf(summaries)
+      .filter((rs) => Math.min(...rs.map((r) => Date.parse(r.started ?? "")).filter((at) => !Number.isNaN(at))) < since.getTime())
+      .map((rs) => unitOf(rs[0]!)),
+  );
+}
+
+function mergeSpend(runs: Array<Map<string, ModelSpend>>): ModelSpend[] {
+  const all = new Map<string, ModelSpend>();
+  for (const [model, s] of runs.flatMap((m) => [...m])) {
+    const sum = all.get(model);
+    if (!sum) {
+      all.set(model, { ...s });
+      continue;
+    }
+    for (const k of ["calls", "pricedCalls", "costUsd", "promptTokens", "cacheReadTokens", "outputTokens"] as const) sum[k] += s[k];
+    if (s.insteadUsd !== undefined) sum.insteadUsd = (sum.insteadUsd ?? 0) + s.insteadUsd;
+  }
+  return [...all.values()].sort((a, b) => b.costUsd - a.costUsd || b.promptTokens - a.promptTokens);
+}
+
+function addSpend(spend: Map<string, ModelSpend>, call: ModelCall, cost: number | null, prices: PriceTable, instead: Price | undefined): void {
+  const model = call.model!;
+  let s = spend.get(model);
+  if (!s) spend.set(model, (s = { model, calls: 0, pricedCalls: 0, costUsd: 0, promptTokens: 0, cacheReadTokens: 0, outputTokens: 0 }));
+  s.calls++;
+  const t = call.tokens;
+  if (!t) return;
+  s.promptTokens += promptTokens(t);
+  s.cacheReadTokens += t.cacheRead ?? 0;
+  s.outputTokens += t.output ?? 0;
+  if (cost == null) return;
+  s.pricedCalls++;
+  s.costUsd += cost;
+  // The same model under another name (a date stamp, a vendor prefix) isn't another model.
+  if (instead && prices.lookup(model) !== instead) s.insteadUsd = (s.insteadUsd ?? 0) + costAs(t, instead);
 }
 
 /** The unit a run summary belongs to: its session (sub-agents share their parent's), else itself. */

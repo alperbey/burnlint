@@ -31,6 +31,12 @@ export interface ModelCall {
   reportedProvider?: string;
   /** null when the source carried no usage for this call. */
   tokens: Tokens | null;
+  /**
+   * What the source says the call cost, at the prices of the provider that
+   * served it. null: the source has no price and the model's name doesn't say
+   * what this provider charges. undefined: the source says nothing about cost.
+   */
+  reportedCostUsd?: number | null;
   /** The call returned an error. It carries no usage; whether it was billed is unknown. */
   failed?: boolean;
   /**

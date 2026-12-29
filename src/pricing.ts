@@ -30,12 +30,25 @@ interface PriceFile {
 const here = dirname(fileURLToPath(import.meta.url));
 const bundled: PriceFile = JSON.parse(readFileSync(join(here, "pricing", "prices.json"), "utf8"));
 
+export interface PriceOptions {
+  /**
+   * Price every call at its vendor's peak rate, whatever the hour. For
+   * comparing runs: a run at night isn't a cheaper agent.
+   */
+  ignoreHour?: boolean;
+}
+
 export class PriceTable {
   readonly models: Record<string, Price>;
+  /** Models the user gave a price for: that is what they pay, wherever and whenever. */
+  private readonly own: Set<string>;
+  private readonly ignoreHour: boolean;
   readonly source: string;
   readonly retrieved: string;
 
-  constructor(overrides?: Record<string, Partial<Price>>) {
+  constructor(overrides?: Record<string, Partial<Price>>, opts: PriceOptions = {}) {
+    this.own = new Set(Object.keys(overrides ?? {}));
+    this.ignoreHour = opts.ignoreHour ?? false;
     // No prototype: a model named "constructor" or "__proto__" is just an unknown model.
     this.models = Object.assign(Object.create(null) as Record<string, Price>, bundled.models);
     for (const [id, p] of Object.entries(overrides ?? {})) {
@@ -47,19 +60,33 @@ export class PriceTable {
     this.retrieved = bundled.retrieved;
   }
 
-  lookup(model: string | undefined): Price | undefined {
-    if (!model) return undefined;
-    for (const candidate of modelCandidates(model)) {
-      const p = this.models[candidate];
-      if (p) return p;
-    }
-    return undefined;
+  /** The id `model` is listed under. */
+  private key(model: string | undefined): string | undefined {
+    return model ? modelCandidates(model).find((c) => this.models[c]) : undefined;
   }
 
-  /** The rates one call is billed at, by the length of its prompt. */
+  lookup(model: string | undefined): Price | undefined {
+    const key = this.key(model);
+    return key === undefined ? undefined : this.models[key];
+  }
+
+  /**
+   * The rates one call is billed at: by the length of its prompt, the hour
+   * (DeepSeek), and, through a reseller, at the reseller's price when the
+   * source reports it. undefined when unknown, and for local models.
+   */
   forCall(call: ModelCall): Price | undefined {
-    const p = this.lookup(call.model);
-    return p && priceAt(p, promptTokens(call.tokens));
+    const key = this.key(call.model);
+    if (call.reportedCostUsd === 0 && !(key !== undefined && this.own.has(key))) return FREE;
+    if (key === undefined || LOCAL_PROVIDERS.has(call.provider)) return undefined;
+    const p = priceAt(this.models[key]!, promptTokens(call.tokens));
+    if (this.own.has(key)) return p;
+    if (call.reportedCostUsd === null) return undefined;
+    if (call.reportedCostUsd !== undefined && call.tokens && !VENDOR_APIS.has(call.provider)) {
+      const list = tokensCost(call.tokens, p);
+      return list > 0 ? scaled(p, call.reportedCostUsd / list) : undefined;
+    }
+    return !this.ignoreHour && isOffPeak(call, key) ? scaled(p, OFF_PEAK_RATE) : p;
   }
 }
 
@@ -75,6 +102,34 @@ export function priceAt(p: Price, prompt: number): Price {
   return { provider: p.provider, ...rates };
 }
 
+const FREE: Price = { provider: "free", input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
+
+function scaled(p: Price, by: number): Price {
+  const x = (n: number | null) => (n == null ? null : n * by);
+  return { provider: p.provider, input: x(p.input), output: x(p.output), cacheRead: x(p.cacheRead), cacheWrite5m: x(p.cacheWrite5m), cacheWrite1h: x(p.cacheWrite1h) };
+}
+
+// --- price by the hour ------------------------------------------------------
+
+/**
+ * DeepSeek's own API, from its pricing page (checked 2026-12-29): "Off-peak
+ * rates are half of the peak rates. Peak hours are 01:00 - 04:00 and 06:00 -
+ * 10:00 UTC, Monday through Friday, excluding Chinese public holidays", since
+ * 2026-08-16 16:00 UTC. The bundled prices are the peak ones (a test holds them
+ * to that). Chinese public holidays aren't known here: priced as peak.
+ */
+const OFF_PEAK_RATE = 0.5;
+const OFF_PEAK_SINCE = Date.UTC(2026, 7, 16, 16);
+
+function isOffPeak(call: ModelCall, model: string): boolean {
+  if (call.provider !== "deepseek" || !/^deepseek-(flash|v4)/.test(model) || !call.ts) return false;
+  const at = new Date(call.ts);
+  if (!(at.getTime() >= OFF_PEAK_SINCE)) return false; // also an unreadable time
+  const day = at.getUTCDay();
+  const hour = at.getUTCHours();
+  return day === 0 || day === 6 || !((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10));
+}
+
 function emptyPrice(): Price {
   return { provider: "unknown", input: null, output: null, cacheRead: null, cacheWrite5m: null, cacheWrite1h: null };
 }
@@ -85,7 +140,8 @@ export function modelCandidates(model: string): string[] {
   const push = (s: string) => {
     if (s && !out.includes(s)) out.push(s);
   };
-  let m = model.trim().toLowerCase();
+  // Claude Code's 1M-context suffix: deepseek-v4-pro[1m]
+  let m = model.trim().toLowerCase().replace(/\[1m\]$/, "");
   push(m);
   // provider/model and bedrock-style prefixes
   if (m.includes("/")) push((m = m.split("/").pop()!));
@@ -105,13 +161,28 @@ export function modelCandidates(model: string): string[] {
  */
 export const LOCAL_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio", "oss"]);
 
+/**
+ * Vendors' own APIs, whose list prices are bundled. Any other provider resells
+ * at prices of its own, so what the source reports for it comes first.
+ */
+const VENDOR_APIS: ReadonlySet<string> = new Set([
+  "anthropic", "openai", "deepseek", "gcp.gemini", "gcp.vertex_ai", "aws.bedrock", "azure", "x_ai", "mistral_ai", "moonshot_ai", "zai", "qwen",
+]);
+
 /** Cost of one model call in USD. null if the call has no usage or no price (local models never have one). */
 export function callCost(call: ModelCall, prices: PriceTable): number | null {
   if (!call.tokens) return null;
-  if (call.provider && LOCAL_PROVIDERS.has(call.provider)) return null;
   const p = prices.forCall(call);
-  if (!p) return null;
-  return tokensCost(call.tokens, p);
+  if (p) return tokensCost(call.tokens, p);
+  return LOCAL_PROVIDERS.has(call.provider) ? null : (call.reportedCostUsd ?? null);
+}
+
+/**
+ * What a call's tokens would have cost on another model, at list price. The
+ * same tokens: the other model may have needed more or fewer.
+ */
+export function costAs(tokens: Tokens, p: Price): number {
+  return tokensCost(tokens, priceAt(p, promptTokens(tokens)));
 }
 
 export function tokensCost(t: Tokens, p: Price): number {
@@ -139,9 +210,9 @@ export function tokensCost(t: Tokens, p: Price): number {
 export function carriedCost(run: Run, turnIndex: number, tokens: number, prices: PriceTable): number | null {
   const turn = run.turns[turnIndex];
   if (!turn) return null;
-  const p = prices.lookup(turn.call.model);
+  const p = prices.lookup(turn.call.model) ?? prices.forCall(turn.call); // a free model isn't in the table
   if (!p || p.input == null) return null;
-  const at = (t: Turn) => priceAt(p, promptTokens(t.call.tokens));
+  const at = (t: Turn) => (t.call.model === turn.call.model && prices.forCall(t.call)) || priceAt(p, promptTokens(t.call.tokens));
   const first = at(turn);
   let rate = first.cacheWrite5m ?? first.input!;
   for (let i = turnIndex + 1; i < run.turns.length && !run.turns[i]!.contextReplacedBefore; i++) {

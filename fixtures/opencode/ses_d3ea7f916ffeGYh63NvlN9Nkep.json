@@ -1,0 +1,271 @@
+{
+ "info": {
+  "id": "ses_d3ea7f916ffeGYh63NvlN9Nkep",
+  "directory": "/home/user/work4",
+  "version": "1.19.6"
+ },
+ "messages": [
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540101370
+    },
+    "id": "msg_2c15806fa001sI9L8O0hBEhpIf",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c15806fa001sI9L8O0hBEhpIf",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "total": 7959,
+     "input": 6104,
+     "output": 63,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 1792
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540101811,
+     "completed": 1798540104199
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c15808b3001miEXs12Tl0i2YQ",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "read",
+     "callID": "call_983780ca9c554d43984c4eb9",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798540104081,
+       "end": 1798540104101
+      },
+      "input": {
+       "filePath": "/home/user/work4/cart.js"
+      },
+      "output": "<content>\n1: 68caae49fcaa46b185daf99daf7084\n2: 9c16411040bacf\n3: 2529dd9b119a06a8f082a97a4dcac4f0d21d216d\n4: 3cb66f19c08ae\n5: d\n\n7f4716e0ab40ba0df18e6cc6ef6df894b8a93b50f"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c15806fa001sI9L8O0hBEhpIf",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "total": 8127,
+     "input": 6272,
+     "output": 63,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 1792
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540104201,
+     "completed": 1798540105994
+    },
+    "finish": "tool-calls",
+    "id": "msg_2c158120900123Crae5JM2vNNP",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": [
+    {
+     "type": "tool",
+     "tool": "read",
+     "callID": "call_6b64fcd419e948a4955506bd",
+     "state": {
+      "status": "completed",
+      "time": {
+       "start": 1798540105881,
+       "end": 1798540105891
+      },
+      "input": {
+       "filePath": "/home/user/work4/cart.js"
+      },
+      "output": "<content>\n1: 68caae49fcaa46b185daf99daf7084\n2: 9c16411040bacf\n3: 2529dd9b119a06a8f082a97a4dcac4f0d21d216d\n4: 3cb66f19c08ae\n5: d\n\n7f4716e0ab40ba0df18e6cc6ef6df894b8a93b50f"
+     }
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c15806fa001sI9L8O0hBEhpIf",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "total": 8236,
+     "input": 296,
+     "output": 4,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 7936
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540105995,
+     "completed": 1798540107991
+    },
+    "finish": "stop",
+    "id": "msg_2c158190b001prH1XZUHx4iOqy",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540108571
+    },
+    "id": "msg_2c158231b001i0G8mSTKP1b7wt",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c158231b001i0G8mSTKP1b7wt",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "total": 8257,
+     "input": 62,
+     "output": 3,
+     "reasoning": 0,
+     "cache": {
+      "write": 0,
+      "read": 8192
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540108829,
+     "completed": 1798540111236
+    },
+    "finish": "stop",
+    "id": "msg_2c158241d001UwaGAdge5Jp5Bq",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540115387
+    },
+    "id": "msg_2c1583dbb0014fWyWlJaEXmrBB",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": [
+    {
+     "type": "compaction",
+     "auto": false
+    }
+   ]
+  },
+  {
+   "info": {
+    "parentID": "msg_2c1583dbb0014fWyWlJaEXmrBB",
+    "role": "assistant",
+    "mode": "compaction",
+    "agent": "compaction",
+    "cost": 0,
+    "tokens": {
+     "total": 1231,
+     "input": 773,
+     "output": 314,
+     "reasoning": 144,
+     "cache": {
+      "write": 0,
+      "read": 0
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540115643,
+     "completed": 1798540120124
+    },
+    "finish": "stop",
+    "id": "msg_2c1583ebb0014eUb7y26KUyDNo",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep",
+    "summary": true
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540120662
+    },
+    "id": "msg_2c1585256001qFn5oZ282ec3RY",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c1585256001qFn5oZ282ec3RY",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "total": 8379,
+     "input": 537,
+     "output": 8,
+     "reasoning": 26,
+     "cache": {
+      "write": 0,
+      "read": 7808
+     }
+    },
+    "modelID": "deepseek-v4.1-flash-free",
+    "providerID": "opencode",
+    "time": {
+     "created": 1798540120920,
+     "completed": 1798540123487
+    },
+    "finish": "stop",
+    "id": "msg_2c15853580012JoflIMtIFgxdC",
+    "sessionID": "ses_d3ea7f916ffeGYh63NvlN9Nkep"
+   },
+   "parts": []
+  }
+ ]
+}

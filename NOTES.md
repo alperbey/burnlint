@@ -212,3 +212,12 @@ Prices were flat per model, so a Haiku 5.5 call over 100k prompt tokens was pric
 `no-prompt-cache` was silent on Opus 5.6 and Sonnet 5.6 (no minimum cacheable prompt listed): added, 512 tokens each per Anthropic's caching page. A test now fails when a priced Claude model has none.
 
 Published the same day as 0.5.2 from 96fce2e; the registry shasum equals the local pack (498b3c8b).
+
+## 2026-12-29: OpenCode, and what a cheaper model saved
+
+Prompted by a LinkedIn thread: people have Claude Code plan and review while DeepSeek writes the code in OpenCode, and one said they don't know how much it saves. burnlint could read only the Claude half.
+
+- OpenCode reader, built from sessions captured that day on OpenCode 1.19.6 with its free DeepSeek V4.1 Flash: a fix with tests, a sub-agent, a resume with a repeated read and a compaction, a refused call (invalid key). 18 calls, 38,126 uncached input, 83,744 cached, 1,998 output with reasoning: equal to SQL sums over the database. OpenCode's `cost` was checked with a local stand-in model returning known counts ($0.0009696, reasoning at the output rate). No paid call has been captured.
+- `--instead-of <model>`: the same tokens at that model's list price, per model. Not net of planning and review, and said so in the output.
+- DeepSeek prices were up to twice too high: the bundled price is the peak one, and DeepSeek charges half outside 01:00-04:00 and 06:00-10:00 UTC on weekdays (since 2026-08-16). Calls are now priced by their time; `diff` uses peak rates on both sides. A test holds the bundled prices to the peak ones, so a source that switches to off-peak rates fails the weekly job.
+- `--since` skips logs last written before the cutoff.

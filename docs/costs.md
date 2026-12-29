@@ -2,7 +2,7 @@
 
 ## Reading the report
 
-A run is one unit of agent work: an OTLP trace, or a Claude Code or Codex session together with the sub-agents it started. The header gives the cost per run as a mean, median, 90th percentile and maximum, and avoidable spend per run and as a share of the total. With `--runs-per-month <n>` it adds what both come to in a month at that volume (mean cost per run × n). Runs with no priced call (every call failed, or none reported usage) are left out of these figures and counted in the header, so a run that failed at its first call doesn't show up as a $0 run. Runs with some unpriced calls are counted, and the header says how many: their cost is a lower bound.
+A run is one unit of agent work: an OTLP trace, or a Claude Code, Codex or OpenCode session together with the sub-agents it started. The header gives the cost per run as a mean, median, 90th percentile and maximum, and avoidable spend per run and as a share of the total. With `--runs-per-month <n>` it adds what both come to in a month at that volume (mean cost per run × n). Runs with no priced call (every call failed, or none reported usage) are left out of these figures and counted in the header, so a run that failed at its first call doesn't show up as a $0 run. Runs with some unpriced calls are counted, and the header says how many: their cost is a lower bound.
 
 Findings are grouped by session (or trace), the one where fixes would save most first. Each line has the severity, what fixing it would save, what it cost, the rule and what happened. In a terminal, long lines wrap to its width; piped, each finding stays on one line.
 
@@ -18,6 +18,23 @@ Notes
   - deepseek-demo-agent 5f017722: 3 call(s) relabeled by model/server: openai -> deepseek
   - deepseek-demo-agent 5f017722: 3 call(s) report no cache usage; their cost is an upper bound (cached tokens priced at full rate)
 ```
+
+`--since 7d` (or `24h`, or a date such as `2026-12-01`) keeps only sessions that started since then, sub-agents with the session that started them. A session started earlier and resumed since is left out whole.
+
+## What did the cheaper model save?
+
+When a report covers more than one model, the header lists what each cost. `--instead-of <model>` adds what the same tokens would have cost at that model's list price, and the difference:
+
+```
+npx burnlint audit --since 7d --instead-of claude-opus-5-6
+```
+
+This is for setups where one model plans and reviews and a cheaper one writes the code, for example Claude Code handing work to DeepSeek in OpenCode. Read the saving for what it is:
+
+- **It assumes the same tokens.** The other model might have needed fewer turns, or more, and models count tokens differently. Nobody knows without running the task both ways: do that a few times each and compare the two sets with `burnlint diff`, with `--outcomes` if the cheap model fails more often.
+- **Handing work over costs something too.** Writing the brief and checking the result are the expensive model's tokens. They are in that model's row and aren't taken off the saving. On small tasks they can eat most of it.
+- **Cache writes aren't guessed.** DeepSeek and OpenAI report no cache writes, so tokens they didn't read from the cache are priced at the other model's plain input rate, although Claude charges 1.25x or more to write them to its cache. This makes the saving a little low.
+- **On a subscription, nothing here is your bill.** It is the API price of the tokens. With a Claude plan, what you gain is a limit that lasts longer.
 
 ## Rules
 
@@ -55,6 +72,8 @@ Severity is set by what fixing the finding would save: `high` from $1, `medium` 
 
 - Prices come from a bundled snapshot of LiteLLM's model price table (MIT), with the retrieval date shown in every report. Override or add models with `--prices prices.json` (USD per 1M tokens: `input`, `output`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`). In a clone of this repo, `npm run update-prices` refreshes the snapshot.
 - Some models cost more for long prompts: Claude Haiku 5.5 over 100,000 tokens, recent GPT models over 272,000, Gemini Pro and Grok over 200,000. A call over the limit, counting cache reads and writes, is priced whole at the higher rates. A price from `--prices` applies at any length. Not covered: Qwen models sold only at tiered prices (`qwen-plus`), which stay unpriced.
+- DeepSeek's own API costs half outside peak hours (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday), so each call is priced by its time. Chinese public holidays, which are off-peak too, are priced as peak. `diff` uses the peak price on both sides: the hour a batch ran isn't part of the change.
+- Through a reseller (OpenRouter, OpenCode's gateways), a model can cost something else than at its vendor. When the source records what the call cost there, as OpenCode does, that is used. Otherwise it is the list price.
 - Cache reads and 5-minute vs 1-hour cache writes are priced separately when the source reports them.
 - Missing data is treated as unknown, never as zero:
   - Calls without usage are left unpriced and counted in the notes.

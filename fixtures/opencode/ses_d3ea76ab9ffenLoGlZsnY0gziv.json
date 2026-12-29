@@ -1,0 +1,55 @@
+{
+ "info": {
+  "id": "ses_d3ea76ab9ffenLoGlZsnY0gziv",
+  "directory": "/home/user/work5",
+  "version": "1.19.6"
+ },
+ "messages": [
+  {
+   "info": {
+    "role": "user",
+    "agent": "build",
+    "time": {
+     "created": 1798540137815
+    },
+    "id": "msg_2c1589557001GDcf57sgnSGfzQ",
+    "sessionID": "ses_d3ea76ab9ffenLoGlZsnY0gziv"
+   },
+   "parts": []
+  },
+  {
+   "info": {
+    "parentID": "msg_2c1589557001GDcf57sgnSGfzQ",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "cost": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "modelID": "deepseek-flash",
+    "providerID": "deepseek",
+    "time": {
+     "created": 1798540138155,
+     "completed": 1798540139113
+    },
+    "id": "msg_2c15896ab001PgfBpdS7Y2LGPN",
+    "sessionID": "ses_d3ea76ab9ffenLoGlZsnY0gziv",
+    "error": {
+     "name": "APIError",
+     "data": {
+      "statusCode": 401,
+      "isRetryable": false
+     }
+    }
+   },
+   "parts": []
+  }
+ ]
+}

@@ -83,3 +83,30 @@ test("every priced Claude model has a known minimum cacheable prompt, or no-prom
   assert.deepEqual(missing, [], "add them to MIN_CACHEABLE from Anthropic's prompt caching page");
   assert.equal(minCacheableTokens("claude-opus-5-6"), 512);
 });
+
+// DeepSeek's pricing page (2026-12-29), peak: $0.30 in, $0.006 cached, $1.20 out (flash); $1.32, $0.044, $3.96 (v4-pro).
+// If this fails after a price refresh, check whether the source switched to off-peak rates: the halving would then be wrong.
+test("DeepSeek's bundled prices are the peak ones", () => {
+  for (const m of ["deepseek-flash", "deepseek-v4-flash"]) assert.deepEqual([prices.lookup(m)!.input, prices.lookup(m)!.cacheRead, prices.lookup(m)!.output], [0.3, 0.006, 1.2]);
+  const pro = prices.lookup("deepseek-v4-pro")!;
+  assert.deepEqual([pro.input, pro.cacheRead, pro.output], [1.32, 0.044, 3.96]);
+});
+
+test("DeepSeek costs half outside 01-04 and 06-10 UTC on weekdays", () => {
+  const cost = (ts: string | undefined, extra: Partial<ModelCall> = {}, p = prices) => callCost(call({ input: 1e6 }, { model: "deepseek-flash", provider: "deepseek", ts, ...extra }), p);
+  // 2026-12-29 is a Tuesday, 2026-12-27 a Sunday.
+  for (const peak of ["2026-12-29T01:00:00Z", "2026-12-29T03:59:59Z", "2026-12-29T06:00:00Z", "2026-12-29T09:59:59Z", "2026-12-29T12:30:00+03:00"]) near(cost(peak), 0.3);
+  for (const off of ["2026-12-29T00:59:59Z", "2026-12-29T04:00:00Z", "2026-12-29T10:00:00Z", "2026-12-29T23:00:00Z", "2026-12-27T07:00:00Z"]) near(cost(off), 0.15);
+  near(cost(undefined), 0.3);
+  near(cost("not a time"), 0.3);
+  near(cost("2026-08-16T15:59:00Z"), 0.3); // a Sunday, before off-peak prices existed
+  const night = "2026-12-29T20:00:00Z";
+  near(cost(night, { provider: "openrouter" }), 0.3);
+  near(cost(night, { model: "claude-haiku-5-5", provider: "anthropic", tokens: { ...emptyTokens(), input: 1000 } }), 0.0001);
+  near(cost(night, {}, new PriceTable({ "deepseek-flash": { input: 0.2 } })), 0.2);
+  near(cost(night, {}, new PriceTable(undefined, { ignoreHour: true })), 0.3);
+});
+
+test("Claude Code's 1M-context suffix doesn't hide the model", () => {
+  assert.equal(prices.lookup("deepseek-v4-pro[1m]"), prices.lookup("deepseek-v4-pro"));
+});

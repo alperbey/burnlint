@@ -33,7 +33,7 @@ function result(): AuditResult {
   ];
   return {
     files: 5, skippedFiles: [], ignoredFiles: ["/logs/x.meta.json", "/logs/y.json"], runs, findings,
-    totalCostUsd: 15, findingsCostUsd: 16.05, avoidableUsd: 10.55, prices: { source: "test", retrieved: "2026-11-12" },
+    totalCostUsd: 15, findingsCostUsd: 16.05, avoidableUsd: 10.55, byModel: [], prices: { source: "test", retrieved: "2026-11-12" },
     perRun: { count: 2, meanUsd: 7.5, medianUsd: 7.5, p90Usd: 10, maxUsd: 10, avoidableUsd: 5.275, avoidableShare: 0.7033, incomplete: 0 },
     excludedRuns: { failed: 0, unpriced: 0 },
   };

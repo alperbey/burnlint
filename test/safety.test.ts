@@ -34,7 +34,7 @@ function hostileResult(): AuditResult {
   };
   return {
     files: 1, skippedFiles: [], ignoredFiles: [], runs: [runOf({ agent: HOSTILE, notes: [HOSTILE], unpricedModels: [HOSTILE] })],
-    findings: [finding], totalCostUsd: 1, findingsCostUsd: 2, avoidableUsd: 2, prices: { source: "test", retrieved: "2026-11-14" },
+    findings: [finding], totalCostUsd: 1, findingsCostUsd: 2, avoidableUsd: 2, byModel: [], prices: { source: "test", retrieved: "2026-11-14" },
     perRun: { count: 1, meanUsd: 1, medianUsd: 1, p90Usd: 1, maxUsd: 1, avoidableUsd: 2, avoidableShare: 1, incomplete: 0 },
     excludedRuns: { failed: 0, unpriced: 0 },
   };

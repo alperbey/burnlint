@@ -1,6 +1,6 @@
 ---
 name: burnlint
-description: Measure what AI agent runs cost and catch cost regressions, locally, from Claude Code or Codex session logs or OpenTelemetry traces. Use when the user asks why an agent run or Claude Code session was expensive, why cost spiked (for example after resuming a session, or cache_creation_input_tokens jumped), whether a prompt, tool or model change made runs more expensive, what a successful run costs, or wants an agent cost check in CI.
+description: Measure what AI agent runs cost and catch cost regressions, locally, from Claude Code, Codex or OpenCode sessions or OpenTelemetry traces. Use when the user asks why an agent run or Claude Code session was expensive, why cost spiked (for example after resuming a session, or cache_creation_input_tokens jumped), whether a prompt, tool or model change made runs more expensive, what a successful run costs, how much handing work to a cheaper model (such as DeepSeek) saved, or wants an agent cost check in CI.
 ---
 
 # burnlint
@@ -11,7 +11,8 @@ burnlint reads agent traces and reports cost per run, before/after changes with 
 
 | The user wants to know | Run |
 |---|---|
-| What their Claude Code or Codex CLI sessions cost and what was avoidable | `npx burnlint audit` (reads `~/.claude/projects` and `~/.codex/sessions`; give one folder for one agent) |
+| What their Claude Code, Codex CLI or OpenCode sessions cost and what was avoidable | `npx burnlint audit` (reads `~/.claude/projects`, `~/.codex/sessions` and OpenCode's database; give one folder for one agent) |
+| What a cheaper model saved | `npx burnlint audit --since 7d --instead-of <the expensive model>` |
 | The same for a trace file or folder | `npx burnlint audit <file-or-dir>` |
 | What that comes to per month | `npx burnlint audit <path> --runs-per-month <n>` |
 | Every occurrence behind a finding | add `-v` |
@@ -24,13 +25,14 @@ Claude Code keeps one folder per project in `~/.claude/projects/`, named after t
 
 Output formats: `audit` takes `-f table|json|md` (md for PR comments), and so does `diff`. Run `npx burnlint --help` for every option.
 
-Inputs: Claude Code session logs (`~/.claude/projects`) and Codex CLI sessions (`~/.codex/sessions`, or `$CODEX_HOME/sessions`), both read by default, OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
+Inputs: Claude Code session logs (`~/.claude/projects`) and Codex CLI sessions (`~/.codex/sessions`, or `$CODEX_HOME/sessions`) and OpenCode's database (`~/.local/share/opencode/opencode.db`, Node 22.13+), all read by default, OTLP/JSON traces with GenAI (`gen_ai.*`), Vercel AI SDK (`ai.*`) or OpenInference spans, and files written by `burnlint record`. An agent whose exporter defaults to gRPC needs `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for `record`.
 
 ## Read the audit
 
-A run is one OTLP trace, or one Claude Code or Codex session with its sub-agents.
+A run is one OTLP trace, or one Claude Code, Codex or OpenCode session with its sub-agents.
 
 - `perRun`: `meanUsd`, `medianUsd`, `p90Usd`, `maxUsd` per run; `avoidableUsd` per run and `avoidableShare` of spend; `incomplete` counts runs with some unpriced calls (their cost is a lower bound).
+- `byModel[]`: `model`, `calls`, `costUsd`, tokens; with `--instead-of`, `insteadUsd` is the same tokens at that model's list price. Report the difference as an estimate: that model might have needed more or fewer tokens, and the planning and review it did for the cheap model are in its own row, not subtracted.
 - `excludedRuns`: runs with no priced call (`failed`, `unpriced`). They are left out of cost per run, never counted as $0.
 - `projection` (with `--runs-per-month`): `spendUsd` and `avoidableUsd` per month.
 - `outcomes` (with `--outcomes`): `successRate`, `costPerSuccessUsd` (all spend on runs with an outcome divided by passes).

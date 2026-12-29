@@ -56,6 +56,14 @@ export function renderTable(result: AuditResult, opts: TableOptions = {}): strin
     hanging(lead, note, opts.width).forEach((l, i) => out.push(i ? dim(l) : styledLead + dim(l.slice(lead.length))));
   }
   out.push("");
+  const models = modelRows(r, !!opts.verbose);
+  if (models) {
+    const w = [0, 1, 2].map((i) => Math.max(...models.rows.map((row) => row[i]!.length)));
+    out.push(dim(`  ${"by model".padEnd(w[0]!)}`));
+    for (const [model, cost, calls, note] of models.rows) out.push(`  ${model!.padEnd(w[0]!)}  ${cost!.padStart(w[1]!)}  ${dim(`${calls!.padStart(w[2]!)}${note ? `   ${note}` : ""}`)}`.trimEnd());
+    for (const n of models.notes) out.push(...hanging("  ", n, opts.width).map(dim));
+    out.push("");
+  }
 
   if (!r.findings.length) {
     out.push("No findings.");
@@ -137,6 +145,14 @@ export function renderMarkdown(result: AuditResult): string {
   out.push("|---|--:|---|");
   for (const [label, value, note] of totalLines(r)) out.push(`| ${label} | **${value.trim()}** | ${escapeMd(note)} |`);
   out.push("");
+  const models = modelRows(r, true);
+  if (models) {
+    out.push("| Model | Cost | Calls | |");
+    out.push("|---|--:|--:|---|");
+    for (const [model, cost, calls, note] of models.rows) out.push(`| ${escapeMd(model!)} | ${cost} | ${calls} | ${escapeMd(note!)} |`);
+    out.push("");
+    for (const n of models.notes) out.push(escapeMd(n), "");
+  }
   if (!r.findings.length) {
     out.push("No findings.");
   } else {
@@ -172,10 +188,44 @@ function runsSummary(r: AuditResult): string {
   const parts = [`${plural(r.perRun?.count ?? 0, "run")} in ${plural(r.files - r.ignoredFiles.length, "file")}`];
   const { failed, unpriced } = r.excludedRuns;
   const left = [failed ? `${failed} failed` : "", unpriced ? `${unpriced} with no priced call` : ""].filter(Boolean);
+  if (r.since) parts.push(`started since ${r.since.slice(0, 16).replace("T", " ")} UTC`);
   if (left.length) parts.push(`not counted: ${left.join(", ")}`);
   const part = r.perRun?.incomplete ?? 0;
   if (part) parts.push(`${plural(part, "run")} priced in part (lower bound)`);
   return parts.join(" · ");
+}
+
+/** Models shown before the rest is summed up in one line. */
+const MODELS_SHOWN = 6;
+
+/**
+ * Spend per model: name, cost, calls, and with `--instead-of` what the same
+ * tokens cost at that model's price. null when there is nothing to compare.
+ */
+function modelRows(r: AuditResult, all: boolean): { rows: string[][]; notes: string[] } | null {
+  const used = r.byModel.filter((m) => m.promptTokens + m.outputTokens > 0); // not models whose every call failed
+  if (used.length < (r.insteadOf ? 1 : 2)) return null;
+  const shown = all || r.insteadOf || used.length <= MODELS_SHOWN + 1 ? used : used.slice(0, MODELS_SHOWN);
+  const rows = shown.map((m) => {
+    const cost = m.pricedCalls ? `${m.pricedCalls < m.calls ? "≥" : ""}${usdTotal(m.costUsd)}` : "?";
+    let note = "";
+    if (m.insteadUsd !== undefined) {
+      const less = m.insteadUsd - m.costUsd;
+      const times = m.costUsd > 0 ? m.insteadUsd / m.costUsd : 0;
+      const by = times >= 1.5 ? ` (${times.toFixed(times >= 10 ? 0 : 1)}x)` : "";
+      note = `${usdTotal(m.insteadUsd)} at ${r.insteadOf} prices, ` + (Math.abs(less) < 0.005 * m.insteadUsd ? "the same" : less > 0 ? `saved ${usdTotal(less)}${by}` : `${usdTotal(-less)} more`);
+    }
+    return [m.model, cost, plural(m.calls, "call"), note];
+  });
+  const rest = used.slice(shown.length);
+  if (rest.length) rows.push([`+ ${rest.length} more`, usdTotal(rest.reduce((s, m) => s + m.costUsd, 0)), plural(rest.reduce((s, m) => s + m.calls, 0), "call"), "-v lists them"]);
+  const notes = shown.some((m) => m.insteadUsd !== undefined)
+    ? [
+        `Saved: the same tokens at ${r.insteadOf}'s list price, less what they cost. ${r.insteadOf} might have needed more or fewer tokens, ` +
+          `and what another model spent planning or checking this work is in its own row, not taken off.`,
+      ]
+    : [];
+  return { rows, notes };
 }
 
 /** The header block: label, value padded to a common width, and what it means per run. */
@@ -250,7 +300,8 @@ function runLabel(run: RunSummary | undefined, f: Finding): string {
   const where = run?.project ?? run?.agent ?? basename(f.file, extname(f.file));
   const full = run?.session ?? rest ?? base ?? "";
   // A UUIDv7 (Codex thread ids) starts with a timestamp: sessions started minutes apart share their first 8 characters.
-  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-7/i.test(full) ? full.slice(-8) : full.slice(0, 8);
+  // OpenCode's ids (ses_...) do too.
+  const id = /^([0-9a-f]{8}-[0-9a-f]{4}-7|ses_)/i.test(full) ? full.slice(-8) : full.slice(0, 8);
   const sub = run?.project && run.agent ? ` sub-agent ${run.agent.replace(/^agent-/, "").slice(0, 7)}` : "";
   return `${where} ${id}${sub}`;
 }
@@ -277,7 +328,7 @@ function noteLines(r: AuditResult, runs: Map<string, RunSummary>, verbose: boole
   if (unpriced.length) out.push(`no price for model(s): ${unpriced.join(", ")} (add them with --prices)`);
   if (r.outcomes?.unmatchedRows) out.push(`${plural(r.outcomes.unmatchedRows, "row")} in ${short(r.outcomes.file)} name no run here`);
   if (r.skippedFiles.length)
-    out.push(`${plural(r.skippedFiles.length, "file")} could not be read${verbose ? ": " + r.skippedFiles.map(short).join(", ") : " (-v lists them)"}`);
+    out.push(`${plural(r.skippedFiles.length, "file")} could not be read${verbose || r.skippedFiles.length === 1 ? ": " + r.skippedFiles.map(short).join(", ") : " (-v lists them)"}`);
   if (verbose && r.ignoredFiles.length) out.push(`${plural(r.ignoredFiles.length, "file")} in the scanned folders are not traces and were ignored`);
   return out;
 }

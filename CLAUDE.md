@@ -1,6 +1,6 @@
 # burnlint
 
-CLI that measures what agent runs cost and finds the avoidable part. Each finding has a rule id, severity, location, what it cost and what fixing it would save. Reads Claude Code session logs, Codex CLI rollout files and OpenTelemetry traces (GenAI `gen_ai.*`, Vercel AI SDK `ai.*`, OpenInference), as OTLP/JSON or recorded from protobuf. Framework-agnostic by design: new agents are supported by adding a reader or a dialect mapper, never by special-casing rules.
+CLI that measures what agent runs cost and finds the avoidable part. Each finding has a rule id, severity, location, what it cost and what fixing it would save. Reads Claude Code session logs, Codex CLI rollout files, OpenCode's database and OpenTelemetry traces (GenAI `gen_ai.*`, Vercel AI SDK `ai.*`, OpenInference), as OTLP/JSON or recorded from protobuf. Framework-agnostic by design: new agents are supported by adding a reader or a dialect mapper, never by special-casing rules.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ burnlint supports P&L decisions about agents. Primary users are people building 
 
 - `npm install`
 - `npm test` builds (tsc) and runs node:test on `dist/test/*.test.js`
-- `node dist/cli.js audit <paths>` (no path = `~/.claude/projects` and `~/.codex/sessions` (`$CODEX_HOME`), those that exist; `-v` for each occurrence, `--runs-per-month <n>` for a monthly projection, `--outcomes <file>` for success and cost per successful run, `-f json|md`)
+- `node dist/cli.js audit <paths>` (no path = `~/.claude/projects` and `~/.codex/sessions` (`$CODEX_HOME`) and `~/.local/share/opencode/opencode.db`, those that exist; `--since <7d|date>`, `--instead-of <model>` for what cheaper models saved; `-v` for each occurrence, `--runs-per-month <n>` for a monthly projection, `--outcomes <file>` for success and cost per successful run, `-f json|md`)
 - `node dist/cli.js diff <base> <head>` (cost per run before/after, grouped; `--group-by <label>`, `--fail-above <pct>`, `--outcomes <file>`, `--fail-success-drop <points>`, `-f json|md`)
 - `node dist/cli.js record -o run.jsonl` (OTLP/HTTP receiver, protobuf or JSON, on 127.0.0.1:4318, Ctrl-C to stop)
 - `npm run update-prices` refreshes `src/pricing/prices.json` from LiteLLM. `.github/workflows/prices.yml` does it every Monday and opens one pull request (branch `refresh-prices`) listing what changed (`scripts/price-changes.mjs`); review it, merge, and release a patch when a popular model is in it
@@ -18,7 +18,7 @@ burnlint supports P&L decisions about agents. Primary users are people building 
 ## Layout
 
 - `src/model.ts` normalized model: Run > Turn > ModelCall + ToolCall, Tokens, Finding
-- `src/adapters/` one reader per source format (`claude-code.ts`, `codex.ts`, `otlp.ts`)
+- `src/adapters/` one reader per source format (`claude-code.ts`, `codex.ts`, `opencode.ts`, `otlp.ts`)
 - `src/rules/` one pure function per rule, registered in `rules/index.ts`
 - `src/pricing.ts` price lookup, cost math, provider inference/relabeling
 - `src/record.ts` OTLP/HTTP receiver for `record`: appends each trace export as one JSONL line, JSON written as received, protobuf decoded by `src/otlp-protobuf.ts` (hand-written, no dependency) into the same OTLP/JSON form
@@ -60,6 +60,12 @@ Codex CLI rollout JSONL (checked on 0.172.0, gpt-5.4-mini, 2026-11-28/29; `fixtu
 - A call's response items (reasoning, message, function_call) come before its usage record; tool outputs after it. Model per turn from `turn_context.model` (by turn_id).
 - All file work goes through `exec_command` (shell). Its output has a header (Chunk ID, Wall time, exit code, token count) that differs between identical runs, then `Output:`.
 - Human input: a `user` message with content provenance `user` (`harness`, `tool` are injected). A refused call: `task_complete` with `error`, no usage record. Interrupt: `turn_aborted`, a call in flight leaves no record.
+
+OpenCode (checked on 1.19.6, deepseek-v4.1-flash-free through its gateway, 2026-12-29; `fixtures/opencode/`):
+- SQLite `~/.local/share/opencode/opencode.db` (WAL; `node:sqlite`, Node 22.13+): `session` (`parent_id` = the sub-agent's parent), `message` and `part` with a JSON `data` column. `opencode export <id>` gives the same objects as JSON. `session_message` exists and was empty.
+- One assistant message per call. `tokens.input` excludes cache, `tokens.output` excludes `tokens.reasoning`; `total` is the sum of all five. `cost` = config/models.dev prices, reasoning at the output rate; 0 when it has no price.
+- `read` output: `N: text` lines inside `<content>`. Compaction: user message with a `compaction` part, then an assistant message with `summary: true`. Failed call: `error` and zero tokens. The call that titles a session isn't recorded.
+- `opencode run` waits on stdin when it isn't a terminal: `</dev/null`.
 
 OTel gen_ai via `opentelemetry-instrumentation-openai-v2` 2.3b0 (2.4b0 is broken against published util-genai; needs `wrapt<2`):
 - Provider is in `gen_ai.system` (older name), not `gen_ai.provider.name`.
@@ -122,6 +128,7 @@ Next, in order:
 3. Codex CLI reader: published as `burnlint@0.5.0` (2026-11-30, tag `v0.5.0`, a113873; with `diff -f md`, the GitHub Action, Codex in `audit`'s default paths; pre-release review by Fable 5.2, fixes made). Built 2026-11-29: rollout files read directly, cost per run, `diff` and outcomes. Tokens equal Codex's per-call usage on all 17 calls of 8 captured sessions (resume, sub-agent, refused call, interrupt; about $0.07 of API spend), cost equal to list-price arithmetic. Rarely a finding on Codex: all file work is `exec_command` (shell), which the rules leave alone; `spawn_agent`/`wait_agent` are `other`. A file with no usage records (older versions, unverified) counts its turns unpriced; a local provider (ollama, lmstudio, oss) is never priced. Codex's OTel export not read yet.
    Published as `burnlint@0.5.1` (2026-12-29, tag `v0.5.1`, 7326fea): prices refreshed, sub-cent runs folded in `audit`, shorter README.
    Published as `burnlint@0.5.2` (2026-12-29, tag `v0.5.2`, 96fce2e; `latest`): long-prompt prices (`Price.long`, whole request over the threshold; `PriceTable.forCall`), so Haiku 5.5 over 100k, GPT over 272k, Gemini Pro and Grok over 200k are priced right. `qwen-plus` (tiered only) is still unpriced.
+   0.6.0 prepared 2026-12-29 (branch `opencode-reader`, not published yet): OpenCode reader, spend by model, `--instead-of`, `--since`, DeepSeek off-peak prices (half outside 01-04 and 06-10 UTC on weekdays; `diff` ignores the hour). OpenCode's cost is used only for resellers (`reportedCostUsd`).
 4. Outcomes recorded in the trace: waiting for a real tool that emits them, used for its own sake (Alper's own agents count; our bench doesn't, since we'd write both ends). Most likely the OTel `gen_ai.evaluation.result` event (experimental, usually sent as a log record, which `record` drops today). Decided 2026-11-24: no `--outcome-attr` of our own invention.
 These are what let trade-off levers (model choice, context size) be advised.
 

@@ -28,11 +28,19 @@ Everything runs locally. No network calls, and message content is never printed.
 
 ## Try it
 
-On your Claude Code and Codex CLI history, no setup:
+On your Claude Code, Codex CLI and OpenCode history, no setup:
 
 ```
 npx burnlint audit
 ```
+
+If Claude plans and reviews while a cheaper model writes the code, see what each model cost and what the cheap one saved:
+
+```
+npx burnlint audit --since 7d --instead-of claude-opus-5-6
+```
+
+[What that number means, and what it leaves out](docs/costs.md#what-did-the-cheaper-model-save).
 
 On your own agent, before and after a change:
 
@@ -54,7 +62,7 @@ Point the agent's OpenTelemetry export at `http://127.0.0.1:4318` while `record`
 ## In CI
 
 ```yaml
-- uses: alperbey/burnlint@v0.5.2
+- uses: alperbey/burnlint@v0.6.0
   with:
     base: traces/base
     head: traces/head
@@ -69,6 +77,7 @@ It comments the comparison on the pull request and fails the job on a clear rise
 |---|---|
 | Claude Code session logs | No setup |
 | Codex CLI sessions | No setup. Cost per run and `diff`; waste findings are rare, since Codex works through shell commands |
+| OpenCode sessions | No setup on Node 22.13+; on older Node, one session at a time through `opencode export` |
 | Vercel AI SDK 7 | Both span formats |
 | OpenAI Agents SDK | Through OpenInference. Raise the span attribute limit ([why](docs/sources.md#openai-agents-sdk-via-openinference)) |
 | Other agents with OpenTelemetry GenAI spans (`gen_ai.*`) | OTLP/JSON files, or protobuf or JSON through `burnlint record` |
@@ -92,7 +101,7 @@ myproject 3f2a9c1e  $1.22 savable of $1.22
 
 The session was resumed in a new environment, which changed the system prompt and forced the whole 156k-token context into the cache again. That one call was a quarter of the session's cost.
 
-A run is one unit of agent work: an OTLP trace, or a Claude Code or Codex session with its sub-agents. `-v` lists every occurrence and the log file; `-f json` and `-f md` are for scripts and CI. Costs are estimates at API list prices, so on a flat subscription they are what the tokens would have cost, not what you pay.
+A run is one unit of agent work: an OTLP trace, or a Claude Code, Codex or OpenCode session with its sub-agents. `-v` lists every occurrence and the log file; `-f json` and `-f md` are for scripts and CI. Costs are estimates at API list prices, so on a flat subscription they are what the tokens would have cost, not what you pay.
 
 ## Use it from your coding agent
 
